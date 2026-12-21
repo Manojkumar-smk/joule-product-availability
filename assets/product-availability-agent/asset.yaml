@@ -1,0 +1,38 @@
+apiVersion: asset.sap/v1
+kind: Asset
+metadata:
+  name: product-availability-agent
+  version: 1.0.0
+  description: Answers product availability questions with live material stock from
+    SAP S/4HANA Cloud
+type: agent
+provides:
+  apis:
+  - name: product-availability-agent
+    kind: a2a
+    ordId: customer.build:apiResource:product-availability-65667.product-availability-agent:v1
+container:
+  buildPath: .
+  port: 5000
+requires:
+- name: sap-s4-material-stock-srv-mcp-server
+  kind: mcp-server
+  ordId: customer.build:apiResource:product-availability-65667.sap-s4-material-stock-srv-mcp-server:v1
+probes:
+  startup:
+    path: /.well-known/agent.json
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 18
+  liveness:
+    path: /.well-known/agent.json
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    path: /.well-known/agent.json
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3

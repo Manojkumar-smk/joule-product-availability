@@ -1,0 +1,21 @@
+apiVersion: asset.sap/v1
+kind: Asset
+type: mcp-server
+
+metadata:
+  name: sap-s4-material-stock-srv-mcp-server
+  description: Exposes read-only SAP S/4HANA Cloud material stock (API_MATERIAL_STOCK_SRV) as MCP tools
+  version: 1.0.0
+  translation: mcp-translation/translation.json
+  apiSpec: mcp-translation/api-spec.edmx
+
+provides:
+  apis:
+    - name: sap-s4-material-stock-srv-mcp-server
+      kind: mcp-server
+      ordId: customer.build:apiResource:product-availability-65667.sap-s4-material-stock-srv-mcp-server:v1
+
+requires:
+  - name: API_MATERIAL_STOCK_SRV
+    kind: api
+    ordId: sap.s4:apiResource:API_MATERIAL_STOCK_SRV:v1
