@@ -2,8 +2,11 @@ apiVersion: solution.sap/v1
 kind: Solution
 metadata:
   name: product-availability-65667
-  version: 1.0.0
-  description: Joule agent that answers product availability and stock questions from SAP S/4HANA Cloud (Material Stock API).
+  version: 1.1.0
+  description: Joule agent for product availability and product analytics (stock, sales, supply, inventory value) on live SAP S/4HANA Cloud data.
 assets:
   - ref: ./assets/sap-s4-material-stock-srv-mcp-server/asset.yaml
   - ref: ./assets/product-availability-agent/asset.yaml
+  - ref: ./assets/sap-s4-product-srv-mcp-server/asset.yaml
+  - ref: ./assets/sap-s4-sales-order-srv-mcp-server/asset.yaml
+  - ref: ./assets/sap-s4-purchaseorder-process-srv-mcp-server/asset.yaml

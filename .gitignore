@@ -7,3 +7,7 @@ __pycache__/
 *.pyc
 # Joule Studio skills (SAP-licensed; restore with: jl init claude .)
 .claude/skills/
+# Generated test output
+.coverage
+coverage.json
+test_report.json

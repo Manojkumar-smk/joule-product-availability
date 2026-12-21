@@ -31,13 +31,13 @@ def main(host: str, port: int):
     skill = AgentSkill(
         id="product-availability-agent",
         name="product-availability-agent",
-        description="An AI agent that answers product availability questions by checking live material stock in SAP S/4HANA Cloud by plant, storage location and stock type",
-        tags=["product", "availability", "agent"],
-        examples=["How much stock of material FG011 do we have in plant 1010?", "Show the available stock of FG011 by storage location"],
+        description="An AI agent that answers product availability questions and runs product analytics on live SAP S/4HANA Cloud data: stock, product 360, best sellers, supply/demand shortage risk, inventory value and portfolio overview",
+        tags=["product", "availability", "analytics", "inventory", "sales"],
+        examples=["How much stock of material FG011 do we have in plant 1010?", "Give me an overview of our product portfolio", "Which products are at risk of running out?", "What are our top 5 products by revenue in EUR?", "Tell me everything about P001"],
     )
     agent_card = AgentCard(
         name="product-availability-agent",
-        description="An AI agent that answers product availability questions by checking live material stock in SAP S/4HANA Cloud by plant, storage location and stock type",
+        description="An AI agent that answers product availability questions and runs product analytics on live SAP S/4HANA Cloud data: stock, product 360, best sellers, supply/demand shortage risk, inventory value and portfolio overview",
         url=os.environ.get("AGENT_PUBLIC_URL", f"http://{host}:{port}/"),
         version="1.0.0",
         default_input_modes=["text", "text/plain"],

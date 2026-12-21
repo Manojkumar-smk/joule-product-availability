@@ -18,6 +18,15 @@ requires:
 - name: sap-s4-material-stock-srv-mcp-server
   kind: mcp-server
   ordId: customer.build:apiResource:product-availability-65667.sap-s4-material-stock-srv-mcp-server:v1
+- name: sap-s4-product-srv-mcp-server
+  kind: mcp-server
+  ordId: customer.build:apiResource:product-availability-65667.sap-s4-product-srv-mcp-server:v1
+- name: sap-s4-sales-order-srv-mcp-server
+  kind: mcp-server
+  ordId: customer.build:apiResource:product-availability-65667.sap-s4-sales-order-srv-mcp-server:v1
+- name: sap-s4-purchaseorder-process-srv-mcp-server
+  kind: mcp-server
+  ordId: customer.build:apiResource:product-availability-65667.sap-s4-purchaseorder-process-srv-mcp-server:v1
 probes:
   startup:
     path: /.well-known/agent.json

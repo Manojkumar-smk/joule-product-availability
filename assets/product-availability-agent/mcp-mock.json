@@ -1,0 +1,648 @@
+{
+  "servers": {
+    "sap-s4-material-stock-srv-mcp-server": {
+      "mcp_server_name": "sap.mcp/api_material_stock_srv",
+      "description": "MCP server for the api_material_stock_srv service.",
+      "tools": {
+        "get_metadata_api_material_stock_srv": {
+          "description": "Get metadata of the OData service with optional filtering to reduce token consumption.\nReturns the metadata in XML format, which can be used to discover available entities and their properties.\nCall this endpoint every time before you call other tools to ensure understanding of the schema.\nBased on the metadata, you can dynamically create an OData request.\n\nUse filtering parameters to get specific metadata sections. Without parameters, this tool returns the complete XML metadata (which might be huge).\nOnly use the specified enum values for the filtering parameters.\n",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": "<edmx:Edmx/>",
+            "statusCode": 200
+          }
+        },
+        "batch_for_api_material_stock_srv": {
+          "description": "Execute multiple OData operations in a single batch request using the $batch endpoint. This allows you to combine multiple tool calls into one HTTP request, improving efficiency when performing multiple operations.",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": []
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_matlstkinacctmod_for_api_material_stock_srv": {
+          "description": "Retrieve a list of entities from the A_MatlStkInAcctMod collection in the api_material_stock_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_material_stock_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "Material": "FG011",
+                    "Plant": "1010",
+                    "StorageLocation": "101A",
+                    "InventoryStockType": "01",
+                    "MatlWrhsStkQtyInMatlBaseUnit": "100",
+                    "MaterialBaseUnit": "PC"
+                  },
+                  {
+                    "Material": "P001",
+                    "Plant": "1010",
+                    "StorageLocation": "101A",
+                    "InventoryStockType": "01",
+                    "MatlWrhsStkQtyInMatlBaseUnit": "30",
+                    "MaterialBaseUnit": "AU"
+                  },
+                  {
+                    "Material": "T001",
+                    "Plant": "1710",
+                    "StorageLocation": "",
+                    "InventoryStockType": "",
+                    "MatlWrhsStkQtyInMatlBaseUnit": "0.000",
+                    "MaterialBaseUnit": "H"
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "get_a_matlstkinacctmod_for_api_material_stock_srv": {
+          "description": "Retrieve a single entity by its key from the A_MatlStkInAcctMod collection in the api_material_stock_srv service. Provide the key property value(s) to identify the specific entity to retrieve. Supports OData query options for selecting specific properties ($select), expanding related entities ($expand). If the structure of the entity is not known, call get_metadata_api_material_stock_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "Material": {
+                "type": "string",
+                "description": "OData $Material query option"
+              },
+              "Plant": {
+                "type": "string",
+                "description": "OData $Plant query option"
+              },
+              "StorageLocation": {
+                "type": "string",
+                "description": "OData $StorageLocation query option"
+              },
+              "Batch": {
+                "type": "string",
+                "description": "OData $Batch query option"
+              },
+              "Supplier": {
+                "type": "string",
+                "description": "OData $Supplier query option"
+              },
+              "Customer": {
+                "type": "string",
+                "description": "OData $Customer query option"
+              },
+              "WBSElementInternalID": {
+                "type": "string",
+                "description": "OData $WBSElementInternalID query option"
+              },
+              "SDDocument": {
+                "type": "string",
+                "description": "OData $SDDocument query option"
+              },
+              "SDDocumentItem": {
+                "type": "string",
+                "description": "OData $SDDocumentItem query option"
+              },
+              "InventorySpecialStockType": {
+                "type": "string",
+                "description": "OData $InventorySpecialStockType query option"
+              },
+              "InventoryStockType": {
+                "type": "string",
+                "description": "OData $InventoryStockType query option"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": []
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "count_a_matlstkinacctmod_for_api_material_stock_srv": {
+          "description": "Get the total count of entities in the A_MatlStkInAcctMod collection in the api_material_stock_srv service. Supports OData $filter to count only entities matching specific criteria. Use this when you need to determine the total number of entities without retrieving the actual data. If you need to understand the available filter properties, call get_metadata_api_material_stock_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": "0",
+            "statusCode": 200
+          }
+        }
+      }
+    },
+    "sap-s4-product-srv-mcp-server": {
+      "mcp_server_name": "sap.mcp/api_product_srv",
+      "description": "MCP server for the api_product_srv service.",
+      "tools": {
+        "get_metadata_api_product_srv": {
+          "description": "Get metadata of the OData service with optional filtering to reduce token consumption.\nReturns the metadata in XML format, which can be used to discover available entities and their properties.\nCall this endpoint every time before you call other tools to ensure understanding of the schema.\nBased on the metadata, you can dynamically create an OData request.\n\nUse filtering parameters to get specific metadata sections. Without parameters, this tool returns the complete XML metadata (which might be huge).\nOnly use the specified enum values for the filtering parameters.\n",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": "<edmx:Edmx/>",
+            "statusCode": 200
+          }
+        },
+        "batch_for_api_product_srv": {
+          "description": "Execute multiple OData operations in a single batch request using the $batch endpoint. This allows you to combine multiple tool calls into one HTTP request, improving efficiency when performing multiple operations.",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": []
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_product_for_api_product_srv": {
+          "description": "Retrieve a list of entities from the A_Product collection in the api_product_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_product_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "Product": "FG011",
+                    "ProductType": "FERT",
+                    "ProductGroup": "L001",
+                    "BaseUnit": "PC"
+                  },
+                  {
+                    "Product": "P001",
+                    "ProductType": "FERT",
+                    "ProductGroup": "A001",
+                    "BaseUnit": "AU"
+                  },
+                  {
+                    "Product": "P002",
+                    "ProductType": "FERT",
+                    "ProductGroup": "A001",
+                    "BaseUnit": "AU"
+                  },
+                  {
+                    "Product": "T001",
+                    "ProductType": "SERV",
+                    "ProductGroup": "",
+                    "BaseUnit": "H"
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_productdescription_for_api_product_srv": {
+          "description": "Retrieve a list of entities from the A_ProductDescription collection in the api_product_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_product_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "Product": "FG011",
+                    "Language": "EN",
+                    "ProductDescription": "Finished Good 011"
+                  },
+                  {
+                    "Product": "P001",
+                    "Language": "EN",
+                    "ProductDescription": "Product 1"
+                  },
+                  {
+                    "Product": "P002",
+                    "Language": "EN",
+                    "ProductDescription": "Product 2"
+                  },
+                  {
+                    "Product": "T001",
+                    "Language": "EN",
+                    "ProductDescription": "Service hours"
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_productvaluation_for_api_product_srv": {
+          "description": "Retrieve a list of entities from the A_ProductValuation collection in the api_product_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_product_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "Product": "FG011",
+                    "ValuationArea": "1010",
+                    "StandardPrice": "12.50",
+                    "MovingAveragePrice": "0.00",
+                    "Currency": "EUR"
+                  },
+                  {
+                    "Product": "P001",
+                    "ValuationArea": "1010",
+                    "StandardPrice": "100.00",
+                    "MovingAveragePrice": "0.00",
+                    "Currency": "EUR"
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        }
+      }
+    },
+    "sap-s4-purchaseorder-process-srv-mcp-server": {
+      "mcp_server_name": "sap.mcp/api_purchaseorder_process_srv",
+      "description": "MCP server for the api_purchaseorder_process_srv service.",
+      "tools": {
+        "get_metadata_api_purchaseorder_process_srv": {
+          "description": "Get metadata of the OData service with optional filtering to reduce token consumption.\nReturns the metadata in XML format, which can be used to discover available entities and their properties.\nCall this endpoint every time before you call other tools to ensure understanding of the schema.\nBased on the metadata, you can dynamically create an OData request.\n\nUse filtering parameters to get specific metadata sections. Without parameters, this tool returns the complete XML metadata (which might be huge).\nOnly use the specified enum values for the filtering parameters.\n",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": "<edmx:Edmx/>",
+            "statusCode": 200
+          }
+        },
+        "batch_for_api_purchaseorder_process_srv": {
+          "description": "Execute multiple OData operations in a single batch request using the $batch endpoint. This allows you to combine multiple tool calls into one HTTP request, improving efficiency when performing multiple operations.",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": []
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_purchaseorderitem_for_api_purchaseorder_process_srv": {
+          "description": "Retrieve a list of entities from the A_PurchaseOrderItem collection in the api_purchaseorder_process_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_purchaseorder_process_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "PurchaseOrder": "4500000010",
+                    "Material": "P001",
+                    "Plant": "1010",
+                    "OrderQuantity": "10",
+                    "PurchaseOrderQuantityUnit": "AU",
+                    "IsCompletelyDelivered": false
+                  },
+                  {
+                    "PurchaseOrder": "4500000011",
+                    "Material": "FG011",
+                    "Plant": "1010",
+                    "OrderQuantity": "40",
+                    "PurchaseOrderQuantityUnit": "PC",
+                    "IsCompletelyDelivered": true
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        }
+      }
+    },
+    "sap-s4-sales-order-srv-mcp-server": {
+      "mcp_server_name": "sap.mcp/api_sales_order_srv",
+      "description": "MCP server for the api_sales_order_srv service.",
+      "tools": {
+        "get_metadata_api_sales_order_srv": {
+          "description": "Get metadata of the OData service with optional filtering to reduce token consumption.\nReturns the metadata in XML format, which can be used to discover available entities and their properties.\nCall this endpoint every time before you call other tools to ensure understanding of the schema.\nBased on the metadata, you can dynamically create an OData request.\n\nUse filtering parameters to get specific metadata sections. Without parameters, this tool returns the complete XML metadata (which might be huge).\nOnly use the specified enum values for the filtering parameters.\n",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": "<edmx:Edmx/>",
+            "statusCode": 200
+          }
+        },
+        "batch_for_api_sales_order_srv": {
+          "description": "Execute multiple OData operations in a single batch request using the $batch endpoint. This allows you to combine multiple tool calls into one HTTP request, improving efficiency when performing multiple operations.",
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": []
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_salesorderitem_for_api_sales_order_srv": {
+          "description": "Retrieve a list of entities from the A_SalesOrderItem collection in the api_sales_order_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_sales_order_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "SalesOrder": "1",
+                    "Material": "P001",
+                    "RequestedQuantity": "50.000",
+                    "RequestedQuantityUnit": "AU",
+                    "NetAmount": "5000.00",
+                    "TransactionCurrency": "EUR",
+                    "SDProcessStatus": "A"
+                  },
+                  {
+                    "SalesOrder": "2",
+                    "Material": "P001",
+                    "RequestedQuantity": "10.000",
+                    "RequestedQuantityUnit": "AU",
+                    "NetAmount": "1000.00",
+                    "TransactionCurrency": "EUR",
+                    "SDProcessStatus": "C"
+                  },
+                  {
+                    "SalesOrder": "3",
+                    "Material": "P002",
+                    "RequestedQuantity": "5.000",
+                    "RequestedQuantityUnit": "AU",
+                    "NetAmount": "10000.00",
+                    "TransactionCurrency": "USD",
+                    "SDProcessStatus": "B"
+                  },
+                  {
+                    "SalesOrder": "4",
+                    "Material": "FG011",
+                    "RequestedQuantity": "20.000",
+                    "RequestedQuantityUnit": "PC",
+                    "NetAmount": "400.00",
+                    "TransactionCurrency": "EUR",
+                    "SDProcessStatus": "A"
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "created_for_agent": "product-availability-agent",
+    "mock_mode": true,
+    "deterministic": true,
+    "total_servers": 4,
+    "total_tools": 16,
+    "generated_from": [
+      "translation.json"
+    ],
+    "generation_date": "2026-12-21"
+  }
+}
