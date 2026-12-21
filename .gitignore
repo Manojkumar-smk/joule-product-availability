@@ -5,3 +5,5 @@ build/
 .claude/settings.local.json
 __pycache__/
 *.pyc
+# Joule Studio skills (SAP-licensed; restore with: jl init claude .)
+.claude/skills/

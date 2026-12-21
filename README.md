@@ -22,3 +22,11 @@ jl solution build
 jl solution deploy
 jl a2a message "How much stock of material FG011 do we have in plant 1010?" --solution <solution-id> --asset product-availability-agent
 ```
+
+## Joule Studio skills
+
+The Joule Studio build skills are SAP-provided and not stored in this repository. Restore them locally with:
+
+```bash
+jl init claude .
+```
