@@ -411,6 +411,87 @@
                     "StandardPrice": "100.00",
                     "MovingAveragePrice": "0.00",
                     "Currency": "EUR"
+                  },
+                  {
+                    "Product": "P002",
+                    "ValuationArea": "1710",
+                    "StandardPrice": "2000.00",
+                    "MovingAveragePrice": "0.00",
+                    "Currency": "USD"
+                  }
+                ]
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "list_a_productplant_for_api_product_srv": {
+          "description": "Retrieve a list of entities from the A_ProductPlant collection in the api_product_srv service. Supports OData query options for filtering, sorting, ranking ($top), skipping ($skip), expanding related entities, counting, selecting specific properties. Only use attributes in the query options that are specified in the metadata. If the structure of the entity is not known, call get_metadata_api_product_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "description": "OData $filter expression"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "orderby": {
+                "type": "string",
+                "description": "OData $orderby query option"
+              },
+              "top": {
+                "type": "integer",
+                "description": "OData $top query option"
+              },
+              "skip": {
+                "type": "integer",
+                "description": "OData $skip query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              },
+              "inlinecount": {
+                "type": "string",
+                "description": "OData $inlinecount query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "results": [
+                  {
+                    "Product": "P001",
+                    "Plant": "1010",
+                    "ProcurementType": "F",
+                    "PurchasingGroup": "001",
+                    "MRPType": "PD"
+                  },
+                  {
+                    "Product": "FG011",
+                    "Plant": "1010",
+                    "ProcurementType": "E",
+                    "PurchasingGroup": "001",
+                    "MRPType": "PD"
+                  },
+                  {
+                    "Product": "P002",
+                    "Plant": "1710",
+                    "ProcurementType": "F",
+                    "PurchasingGroup": "002",
+                    "MRPType": "PD"
+                  },
+                  {
+                    "Product": "T001",
+                    "Plant": "1710",
+                    "ProcurementType": "F",
+                    "PurchasingGroup": "",
+                    "MRPType": ""
                   }
                 ]
               }
@@ -494,10 +575,13 @@
                 "results": [
                   {
                     "PurchaseOrder": "4500000010",
+                    "PurchaseOrderItem": "10",
                     "Material": "P001",
                     "Plant": "1010",
                     "OrderQuantity": "10",
                     "PurchaseOrderQuantityUnit": "AU",
+                    "NetPriceAmount": "95.00",
+                    "DocumentCurrency": "EUR",
                     "IsCompletelyDelivered": false
                   },
                   {
@@ -509,6 +593,239 @@
                     "IsCompletelyDelivered": true
                   }
                 ]
+              }
+            },
+            "statusCode": 200
+          }
+        },
+        "create_a_purchaseorder_for_api_purchaseorder_process_srv": {
+          "description": "Create a new instance of the A_PurchaseOrder EntitySet in the api_purchaseorder_process_srv service. If the structure of the entity is not known, call get_metadata_api_purchaseorder_process_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "PurchaseOrder": {
+                "type": "string",
+                "description": "OData $PurchaseOrder query option"
+              },
+              "CompanyCode": {
+                "type": "string",
+                "description": "OData $CompanyCode query option"
+              },
+              "PurchaseOrderType": {
+                "type": "string",
+                "description": "OData $PurchaseOrderType query option"
+              },
+              "Supplier": {
+                "type": "string",
+                "description": "OData $Supplier query option"
+              },
+              "Language": {
+                "type": "string",
+                "description": "OData $Language query option"
+              },
+              "PaymentTerms": {
+                "type": "string",
+                "description": "OData $PaymentTerms query option"
+              },
+              "CashDiscount1Days": {
+                "type": "string",
+                "description": "OData $CashDiscount1Days query option"
+              },
+              "CashDiscount2Days": {
+                "type": "string",
+                "description": "OData $CashDiscount2Days query option"
+              },
+              "NetPaymentDays": {
+                "type": "string",
+                "description": "OData $NetPaymentDays query option"
+              },
+              "CashDiscount1Percent": {
+                "type": "string",
+                "description": "OData $CashDiscount1Percent query option"
+              },
+              "CashDiscount2Percent": {
+                "type": "string",
+                "description": "OData $CashDiscount2Percent query option"
+              },
+              "PurchasingOrganization": {
+                "type": "string",
+                "description": "OData $PurchasingOrganization query option"
+              },
+              "PurchasingGroup": {
+                "type": "string",
+                "description": "OData $PurchasingGroup query option"
+              },
+              "PurchaseOrderDate": {
+                "type": "string",
+                "description": "OData $PurchaseOrderDate query option"
+              },
+              "DocumentCurrency": {
+                "type": "string",
+                "description": "OData $DocumentCurrency query option"
+              },
+              "ExchangeRate": {
+                "type": "string",
+                "description": "OData $ExchangeRate query option"
+              },
+              "ExchangeRateIsFixed": {
+                "type": "string",
+                "description": "OData $ExchangeRateIsFixed query option"
+              },
+              "ValidityStartDate": {
+                "type": "string",
+                "description": "OData $ValidityStartDate query option"
+              },
+              "ValidityEndDate": {
+                "type": "string",
+                "description": "OData $ValidityEndDate query option"
+              },
+              "SupplierQuotationExternalID": {
+                "type": "string",
+                "description": "OData $SupplierQuotationExternalID query option"
+              },
+              "PurchasingCollectiveNumber": {
+                "type": "string",
+                "description": "OData $PurchasingCollectiveNumber query option"
+              },
+              "SupplierRespSalesPersonName": {
+                "type": "string",
+                "description": "OData $SupplierRespSalesPersonName query option"
+              },
+              "SupplierPhoneNumber": {
+                "type": "string",
+                "description": "OData $SupplierPhoneNumber query option"
+              },
+              "SupplyingSupplier": {
+                "type": "string",
+                "description": "OData $SupplyingSupplier query option"
+              },
+              "SupplyingPlant": {
+                "type": "string",
+                "description": "OData $SupplyingPlant query option"
+              },
+              "IncotermsClassification": {
+                "type": "string",
+                "description": "OData $IncotermsClassification query option"
+              },
+              "CorrespncExternalReference": {
+                "type": "string",
+                "description": "OData $CorrespncExternalReference query option"
+              },
+              "CorrespncInternalReference": {
+                "type": "string",
+                "description": "OData $CorrespncInternalReference query option"
+              },
+              "InvoicingParty": {
+                "type": "string",
+                "description": "OData $InvoicingParty query option"
+              },
+              "PurchasingCompletenessStatus": {
+                "type": "string",
+                "description": "OData $PurchasingCompletenessStatus query option"
+              },
+              "IncotermsVersion": {
+                "type": "string",
+                "description": "OData $IncotermsVersion query option"
+              },
+              "IncotermsLocation1": {
+                "type": "string",
+                "description": "OData $IncotermsLocation1 query option"
+              },
+              "IncotermsLocation2": {
+                "type": "string",
+                "description": "OData $IncotermsLocation2 query option"
+              },
+              "AddressCityName": {
+                "type": "string",
+                "description": "OData $AddressCityName query option"
+              },
+              "AddressFaxNumber": {
+                "type": "string",
+                "description": "OData $AddressFaxNumber query option"
+              },
+              "AddressHouseNumber": {
+                "type": "string",
+                "description": "OData $AddressHouseNumber query option"
+              },
+              "AddressName": {
+                "type": "string",
+                "description": "OData $AddressName query option"
+              },
+              "AddressPostalCode": {
+                "type": "string",
+                "description": "OData $AddressPostalCode query option"
+              },
+              "AddressStreetName": {
+                "type": "string",
+                "description": "OData $AddressStreetName query option"
+              },
+              "AddressPhoneNumber": {
+                "type": "string",
+                "description": "OData $AddressPhoneNumber query option"
+              },
+              "AddressRegion": {
+                "type": "string",
+                "description": "OData $AddressRegion query option"
+              },
+              "AddressCountry": {
+                "type": "string",
+                "description": "OData $AddressCountry query option"
+              },
+              "AddressCorrespondenceLanguage": {
+                "type": "string",
+                "description": "OData $AddressCorrespondenceLanguage query option"
+              },
+              "to_PurchaseOrderItem": {
+                "type": "string",
+                "description": "OData $to_PurchaseOrderItem query option"
+              },
+              "to_PurchaseOrderNote": {
+                "type": "string",
+                "description": "OData $to_PurchaseOrderNote query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "PurchaseOrder": "4500000099",
+                "CompanyCode": "1010",
+                "PurchasingProcessingStatus": "03"
+              }
+            },
+            "statusCode": 201
+          }
+        },
+        "get_a_purchaseorder_for_api_purchaseorder_process_srv": {
+          "description": "Retrieve a single entity by its key from the A_PurchaseOrder collection in the api_purchaseorder_process_srv service. Provide the key property value(s) to identify the specific entity to retrieve. Supports OData query options for selecting specific properties ($select), expanding related entities ($expand). If the structure of the entity is not known, call get_metadata_api_purchaseorder_process_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "PurchaseOrder": {
+                "type": "string",
+                "description": "OData $PurchaseOrder query option"
+              },
+              "select": {
+                "type": "string",
+                "description": "OData $select query option"
+              },
+              "expand": {
+                "type": "string",
+                "description": "OData $expand query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": {
+              "d": {
+                "PurchaseOrder": "4500000010",
+                "CompanyCode": "1010",
+                "Supplier": "10200001",
+                "PurchasingOrganization": "1010",
+                "PurchasingGroup": "001",
+                "DocumentCurrency": "EUR"
               }
             },
             "statusCode": 200
@@ -595,7 +912,8 @@
                     "RequestedQuantityUnit": "AU",
                     "NetAmount": "5000.00",
                     "TransactionCurrency": "EUR",
-                    "SDProcessStatus": "A"
+                    "SDProcessStatus": "A",
+                    "ProductionPlant": "1010"
                   },
                   {
                     "SalesOrder": "2",
@@ -639,10 +957,10 @@
     "mock_mode": true,
     "deterministic": true,
     "total_servers": 4,
-    "total_tools": 16,
+    "total_tools": 19,
     "generated_from": [
       "translation.json"
     ],
-    "generation_date": "2026-12-21"
+    "generation_date": "2026-12-22"
   }
 }

@@ -18,6 +18,7 @@ from a2a.utils.errors import ServerError
 
 from agent import SampleAgent
 from analytics import get_analytics_tools
+from purchasing import get_purchasing_tools, split_write_tools
 from datetime_tool import get_datetime_tool
 from load_skill_resources import get_load_skill_resource_tool
 from mcp_providers.agw import get_mcp_tools
@@ -61,7 +62,10 @@ class AgentExecutor(A2AAgentExecutor):
             logger.error(f"Failed to load tools from Agent Gateway: {e}")
 
         # Analytics tools read live data through this request's MCP tools and compute results in code
-        tools = [*tools, *get_analytics_tools(tools), *self.skill_tools]
+        # Raw MCP write tools stay out of the LLM's reach; only the purchasing module
+        # calls them, after the user confirmed a draft.
+        tools, write_tools = split_write_tools(tools)
+        tools = [*tools, *get_analytics_tools(tools), *get_purchasing_tools(tools, write_tools), *self.skill_tools]
 
         # Wrap all tools with prompt injection scanning for uniform protection
         tools = [wrap_tool(t) for t in tools]

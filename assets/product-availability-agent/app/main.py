@@ -31,13 +31,13 @@ def main(host: str, port: int):
     skill = AgentSkill(
         id="product-availability-agent",
         name="product-availability-agent",
-        description="An AI agent that answers product availability questions and runs product analytics on live SAP S/4HANA Cloud data: stock, product 360, best sellers, supply/demand shortage risk, inventory value and portfolio overview",
+        description="An AI agent that answers product availability questions and runs product analytics on live SAP S/4HANA Cloud data: stock, product 360, best sellers, supply/demand shortage risk, inventory value and portfolio overview. It can also draft purchase orders for shortages and creates them only after you confirm",
         tags=["product", "availability", "analytics", "inventory", "sales"],
-        examples=["How much stock of material FG011 do we have in plant 1010?", "Give me an overview of our product portfolio", "Which products are at risk of running out?", "What are our top 5 products by revenue in EUR?", "Tell me everything about P001"],
+        examples=["How much stock of material FG011 do we have in plant 1010?", "Give me an overview of our product portfolio", "Which products are at risk of running out?", "What are our top 5 products by revenue in EUR?", "Tell me everything about P001", "Raise a purchase order for the shortage of TG10 in plant 1010"],
     )
     agent_card = AgentCard(
         name="product-availability-agent",
-        description="An AI agent that answers product availability questions and runs product analytics on live SAP S/4HANA Cloud data: stock, product 360, best sellers, supply/demand shortage risk, inventory value and portfolio overview",
+        description="An AI agent that answers product availability questions and runs product analytics on live SAP S/4HANA Cloud data: stock, product 360, best sellers, supply/demand shortage risk, inventory value and portfolio overview. It can also draft purchase orders for shortages and creates them only after you confirm",
         url=os.environ.get("AGENT_PUBLIC_URL", f"http://{host}:{port}/"),
         version="1.0.0",
         default_input_modes=["text", "text/plain"],

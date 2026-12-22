@@ -36,6 +36,7 @@ result so a planner or sales rep can act on it.
 | Everything about one product, "can we deliver X" | `analyze_product_360` | Point out the single biggest risk or opportunity |
 | Inventory value, capital tied up in stock | `calculate_inventory_value` | Name materials without a standard price |
 | Simple "how much X in plant Y" | stock MCP tool directly | No playbook needed |
+| Reorder, replenish, "raise a PO for X" | `propose_purchase_order` | Show the draft, wait for a yes, then `create_purchase_order` |
 
 If the question combines intents (e.g. "top products and whether we can deliver them"), call the tools
 in sequence: rank first, then `analyze_product_360` for the top 1–3 products.
@@ -74,6 +75,18 @@ Use this structure, in markdown, and keep it scannable:
 Use a ranked table for rankings and risk lists (rank, material, description, value/status). Status
 labels: 🔴 critical / shortage risk, 🟠 covered only with incoming supply, 🟢 covered from stock,
 ⚪ no open demand, 🛠️ service: no stock needed.
+
+## Purchase orders: draft first, create only on a clear yes
+
+1. Call `propose_purchase_order` with material and plant (quantity only if the user names one). Nothing is written.
+2. If the status is `needs_input`, ask for exactly the missing fields. If it is `not_possible` or `no_shortage`,
+   explain why and stop.
+3. Show the draft as a table: supplier, plant, material, quantity and unit, net price, value, currency, plus
+   why (open demand, stock, incoming, shortage, copied from which PO). End with: "Shall I create this
+   purchase order?"
+4. Call `create_purchase_order` only when the user's latest message clearly confirms. Pass their exact words
+   as `user_confirmation`. Never confirm on their behalf, and never create in the same turn as the draft.
+5. Report the new purchase order number. If S/4HANA rejects it, relay the error verbatim.
 
 ## Examples
 
