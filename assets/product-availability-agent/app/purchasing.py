@@ -66,6 +66,10 @@ PO_TYPE = "NB"                          # standard purchase order
 DRAFT_TTL_SECONDS = 30 * 60
 MAX_DRAFTS = 200
 
+# Purchase order processing status (PurchasingProcessingStatus) in words, for the user.
+PROCESSING_STATUS = {"01": "in preparation", "02": "active", "03": "waiting for approval",
+                     "05": "released to the supplier", "08": "rejected"}
+
 _CONFIRM = re.compile(r"\b(yes|yep|confirm(ed)?|approve(d)?|go ahead|proceed|(create|change|update|delete|apply) it|do it|ok(ay)?)\b", re.I)
 _DECLINE = re.compile(r"\b(no|not|don'?t|do not|cancel|stop|wait)\b", re.I)
 
@@ -295,9 +299,15 @@ async def create(write_tools: Sequence[BaseTool], draft_id: str, user_confirmati
             return {"status": "failed", "error": "S/4HANA did not return a purchase order number."}
         entry["created_po"] = number
         logger.info("[M5.achieved]: purchase order %s created from draft %s", number, draft_id)
+        d = entry["draft"]
+        status = PROCESSING_STATUS.get(created.get("PurchasingProcessingStatus") or "", "created")
         return {"status": "created", "purchase_order": number, "draft_id": draft_id,
-                "processing_status": created.get("PurchasingProcessingStatus"),
-                "summary": entry["draft"]}
+                "processing_status": status, "summary": d,
+                "what_happened": f"Purchase order {number} was created: {d['item']['quantity']} {d['item']['unit']} of "
+                                 f"{d['item']['material']} for plant {d['item']['plant']} from supplier {d['supplier']}, "
+                                 f"{d['item']['value']:.2f} {d['currency']} in total. Its status is: {status}.",
+                "what_it_means": f"The quantity now counts as incoming supply for {d['item']['material']} in plant "
+                                 f"{d['item']['plant']}."}
 
 
 # --------------------------------------------------------------------------- change: draft
@@ -400,8 +410,16 @@ async def propose_change(ds: DataSource, read_tools: Sequence[BaseTool], purchas
         draft_id = "PO-CHANGE-" + uuid.uuid4().hex[:8].upper()
         _DRAFTS[draft_id] = {"kind": "change", "change": change, "created_at": now, "created_po": None}
         logger.info("[M6.achieved]: change draft %s prepared: %s on purchase order %s", draft_id, action, purchase_order)
+        what = {"change_quantity": f"change the quantity of item {change['items'][0]} to {change['new_quantity']}",
+                "change_price": f"change the net price of item {change['items'][0]} to {change['new_price']} {change['currency'] or ''}",
+                "delete_item": f"delete item {change['items'][0]}",
+                "delete_order": f"delete the whole purchase order ({len(targets)} item(s))"}[action]
         return {
             "status": "change_draft", "draft_id": draft_id, "purchase_order": purchase_order, "action": action,
+            "proposed_change": f"Purchase order {purchase_order}: {what}.",
+            "deletion_note": ("S/4HANA does not erase purchase orders: deleted items stay visible in Manage Purchase "
+                              "Orders, marked as deleted, and stop counting as incoming supply.")
+                             if action.startswith("delete") else None,
             "supplier": header.get("Supplier"), "currency": header.get("DocumentCurrency"),
             "before": before, "after": after if action != "delete_order" else "whole purchase order deleted",
             "value_before": value_before, "value_after": value_after, "value_change": r2(value_after - value_before),
@@ -412,6 +430,38 @@ async def propose_change(ds: DataSource, read_tools: Sequence[BaseTool], purchas
 
 
 # --------------------------------------------------------------------------- change: apply
+
+def _explain_applied(c: dict, after_items: list[dict]) -> dict:
+    """Plain-language outcome of an applied change, checked against what S/4HANA shows now."""
+    po, items = c["purchase_order"], c["items"]
+    now = {r.get("PurchaseOrderItem"): r for r in after_items}
+    kept_note = (f"S/4HANA never erases a purchase order: it marks it as deleted. Purchase order {po} therefore stays "
+                 "visible in the Manage Purchase Orders app, marked as deleted, for audit purposes.")
+    if c["action"] == "delete_order":
+        gone = not any(i in now for i in items)
+        return {"what_happened": f"All items of purchase order {po} are marked as deleted." if gone else
+                                 f"S/4HANA accepted the deletion, but purchase order {po} still shows open items.",
+                "what_it_means": f"{kept_note} Its quantities no longer count as incoming supply."}
+    if c["action"] == "delete_item":
+        gone = items[0] not in now
+        return {"what_happened": f"Item {items[0]} of purchase order {po} is marked as deleted." if gone else
+                                 f"S/4HANA accepted the deletion, but item {items[0]} of purchase order {po} is still open.",
+                "what_it_means": f"The item stays visible in Manage Purchase Orders, marked as deleted, and its quantity "
+                                 f"no longer counts as incoming supply."}
+    r = now.get(items[0])
+    if not r:
+        return {"what_happened": f"The change was sent, but item {items[0]} of purchase order {po} could not be read back.",
+                "what_it_means": "Check the purchase order in the Manage Purchase Orders app."}
+    v = _item_view(r)
+    field, wanted, got = (("quantity", c["new_quantity"], v["quantity"]) if c["action"] == "change_quantity"
+                          else ("net price", c["new_price"], v["net_price"]))
+    ok = num(wanted) == num(got)
+    return {"what_happened": (f"Item {items[0]} of purchase order {po} now has {field} {got}" +
+                              (f" {v['unit']}." if field == "quantity" else f" {c['currency'] or ''} per {v['price_unit']} {v['unit']}.")
+                              if ok else f"S/4HANA accepted the change, but item {items[0]} still shows {field} {got} instead of {wanted}."),
+            "what_it_means": f"The item is now worth {v['value']:.2f} {c['currency'] or ''}." +
+                             (" The new quantity counts as incoming supply." if field == "quantity" else "")}
+
 
 def _write_ok(raw: Any) -> None:
     """Raise if an update/delete tool result reports an HTTP error; 204 with an empty body is success."""
@@ -475,8 +525,7 @@ async def apply_change(read_tools: Sequence[BaseTool], write_tools: Sequence[Bas
         _, after_items = await _read_order(DataSource(read_tools), read_tools, po)   # fresh read of the result
         logger.info("[M7.achieved]: %s applied to purchase order %s from draft %s", c["action"], po, draft_id)
         return {"status": "applied", "purchase_order": po, "action": c["action"], "draft_id": draft_id,
-                "items_now": [{**_item_view(r), "deletion_code": r.get("PurchasingDocumentDeletionCode") or ""}
-                              for r in after_items]}
+                "items_now": [_item_view(r) for r in after_items], **_explain_applied(c, after_items)}
 
 
 # --------------------------------------------------------------------------- tool factory

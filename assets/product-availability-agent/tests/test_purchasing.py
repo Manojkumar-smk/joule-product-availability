@@ -399,3 +399,61 @@ async def test_each_tool_call_reads_fresh_data(po, monkeypatch):
     await run(po, "propose_purchase_order", material="P001", plant="1010")
     await run(po, "propose_purchase_order", material="P001", plant="1010")
     assert len(created) >= 2
+
+
+# --------------------------------------------------------------------- plain-language outcomes
+
+def _change(action, **kw):
+    return {"purchase_order": "4500000063", "action": action, "items": ["10"], "currency": "EUR",
+            "new_quantity": kw.get("q"), "new_price": kw.get("p")}
+
+
+_ITEM = {"PurchaseOrderItem": "10", "Material": "TG0013", "Plant": "1010", "OrderQuantity": "5",
+         "PurchaseOrderQuantityUnit": "PC", "NetPriceAmount": "20.00", "NetPriceQuantity": "1"}
+
+
+def test_explain_delete_says_the_order_stays_visible():
+    from purchasing import _explain_applied
+
+    r = _explain_applied(_change("delete_order"), [])
+    assert "marked as deleted" in r["what_happened"]
+    assert "stays visible" in r["what_it_means"] and "no longer count as incoming supply" in r["what_it_means"]
+    r = _explain_applied(_change("delete_item"), [])
+    assert "Item 10" in r["what_happened"] and "marked as deleted" in r["what_happened"]
+
+
+def test_explain_delete_that_did_not_take_effect():
+    from purchasing import _explain_applied
+
+    assert "still shows open items" in _explain_applied(_change("delete_order"), [_ITEM])["what_happened"]
+    assert "still open" in _explain_applied(_change("delete_item"), [_ITEM])["what_happened"]
+
+
+def test_explain_quantity_and_price_changes_against_what_s4hana_shows():
+    from purchasing import _explain_applied
+
+    r = _explain_applied(_change("change_quantity", q="5"), [_ITEM])
+    assert r["what_happened"] == "Item 10 of purchase order 4500000063 now has quantity 5 PC."
+    assert "100.00 EUR" in r["what_it_means"]
+    stale = _explain_applied(_change("change_quantity", q="6"), [_ITEM])
+    assert "still shows quantity 5 instead of 6" in stale["what_happened"]
+    r = _explain_applied(_change("change_price", p="20.00"), [_ITEM])
+    assert "net price 20.00 EUR per 1 PC" in r["what_happened"]
+    assert "could not be read back" in _explain_applied(_change("change_price", p="1.00"), [])["what_happened"]
+
+
+async def test_created_result_is_in_plain_words(po):
+    d = await run(po, "propose_purchase_order", material="P001", plant="1010")
+    r = await run(po, "create_purchase_order", draft_id=d["draft_id"], user_confirmation="yes")
+    assert r["processing_status"] == "waiting for approval"
+    assert r["what_happened"].startswith("Purchase order 4500000099 was created: 10 AU of P001 for plant 1010")
+    assert "incoming supply" in r["what_it_means"]
+
+
+async def test_change_draft_describes_the_change(po):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action="delete_order")
+    assert r["proposed_change"] == "Purchase order 4500000010: delete the whole purchase order (1 item(s))."
+    assert "marked as deleted" in r["deletion_note"]
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action="change_quantity", new_quantity=12)
+    assert r["proposed_change"] == "Purchase order 4500000010: change the quantity of item 10 to 12."
+    assert r["deletion_note"] is None
