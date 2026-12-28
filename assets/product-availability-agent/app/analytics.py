@@ -500,6 +500,10 @@ def fmt_qty(v: float) -> str:
     return s if s not in ("-0", "") else "0"
 
 
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
 def fmt_amount(v: float) -> str:
     return f"{v:,.2f}"
 
@@ -654,16 +658,20 @@ async def _stock_all(ds: DataSource, plant: str | None) -> dict:
     with_stock = [k for k, m in mats.items() if m["available"] + m["other"] > 0]
     attention = sorted(k for k, m in mats.items() if m["other"] > 0)
     unpriced = sorted(k for k, m in mats.items() if m["available"] > 0 and not m["currency"])
-    ranked = sorted(mats.items(), key=lambda x: (-(x[1]["value"]), -(x[1]["available"])))
+    ranked = sorted(((k, m) for k, m in mats.items() if m["available"] + m["other"] > 0),
+                    key=lambda x: (-(x[1]["value"]), -(x[1]["available"])))
+    held = [r for r in stock if num(r.get("MatlWrhsStkQtyInMatlBaseUnit")) > 0]   # ignore empty stock records
+    n_plants = len({r.get("Plant") for r in held})
+    n_locations = len({(r.get("Plant"), r.get("StorageLocation")) for r in held})
     value_txt = " + ".join(f"{fmt_amount(v)} {c}" for c, v in sorted(value_by_cur.items())) or "—"
 
     lines = [title, "",
-             f"> 🟢 **{len(with_stock)} materials** hold stock in **{len({r.get('Plant') for r in stock})} plant(s)**, "
+             f"> 🟢 **{_plural(len(with_stock), 'material')}** "
+             f"{'holds' if len(with_stock) == 1 else 'hold'} stock in **{_plural(n_plants, 'plant')}**, "
              f"worth **{value_txt}**.", "",
              "| 📦 Materials with stock | 🏭 Plants | 📍 Storage locations | 💶 Stock value | ⚠️ Need attention |",
              "|---:|---:|---:|---:|---:|",
-             f"| **{len(with_stock)}** | {len({r.get('Plant') for r in stock})} | "
-             f"{len({(r.get('Plant'), r.get('StorageLocation')) for r in stock})} | **{value_txt}** | {len(attention)} |", "",
+             f"| **{len(with_stock)}** | {n_plants} | {n_locations} | **{value_txt}** | {len(attention)} |", "",
              "**Top materials by stock value**", "",
              "| # | Material | Description | Available | Value | Share of value |",
              "|---:|:---|:---|---:|---:|:---|"]

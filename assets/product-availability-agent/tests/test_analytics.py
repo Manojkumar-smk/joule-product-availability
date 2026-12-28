@@ -193,3 +193,18 @@ def test_number_formats(add_agent_to_path):
 
     assert fmt_qty(1234.5) == "1,234.5" and fmt_qty(5.0) == "5" and fmt_qty(0) == "0"
     assert fmt_amount(1234.5) == "1,234.50"
+
+
+def test_plural(add_agent_to_path):
+    from analytics import _plural
+
+    assert _plural(1, "material") == "1 material" and _plural(2, "plant") == "2 plants"
+
+
+async def test_stock_overview_ignores_empty_stock_records(add_agent_to_path):
+    import json as _j
+
+    t = await _tools()
+    r = _j.loads(await t["analyze_stock"].ainvoke({}))
+    assert all(m["available"] > 0 or m["material"] not in ("T001",) for m in r["top_materials"])
+    assert " 0 H " not in r["display_markdown"]

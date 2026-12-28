@@ -80,7 +80,8 @@ Keep it short and visual. Structure:
 ```
 
 Tools that return `display_markdown` (e.g. `analyze_stock`) already contain the finished, aligned view: show it
-exactly as returned, without changing numbers, bars or layout, then add **What this means** and **Ask next**.
+exactly as returned: copy it character for character (same column alignment markers, no added backslashes or
+separators), then add **What this means** and **Ask next**.
 
 Formatting rules:
 - **Numbers line up:** every numeric column is right-aligned (`---:`); text columns are left-aligned (`:---`).
