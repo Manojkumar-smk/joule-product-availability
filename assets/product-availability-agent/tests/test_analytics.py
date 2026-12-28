@@ -144,3 +144,52 @@ def test_coverage_carries_icon_and_bar():
     assert coverage_status(10, 10, 0)["icon"] == "🟢"
     assert coverage_status(0, 10, 10)["icon"] == "🟠"
     assert coverage_status(0, 0, 0)["coverage_bar"] == ""
+
+
+# --------------------------------------------------------------------- stock analysis view
+
+async def _tools():
+    from mcp_providers.agw import get_mcp_tools
+    from analytics import get_analytics_tools
+
+    return {t.name: t for t in get_analytics_tools(await get_mcp_tools())}
+
+
+async def test_stock_analysis_one_material_view(add_agent_to_path):
+    import json as _j
+
+    t = await _tools()
+    r = _j.loads(await t["analyze_stock"].ainvoke({"material": "FG011"}))
+    md = r["display_markdown"]
+    assert md.startswith("### 📦 Stock analysis · FG011")
+    assert "| 📦 Available |" in md and "|---:|---:|---:|---:|---:|" in md
+    assert "**Stock by type**" in md and "**Stock by location**" in md
+    assert "`█" in md or "`░" in md                    # bars rendered in code
+    assert r["available"] >= 0 and "status" in r
+
+
+async def test_stock_analysis_all_materials_view(add_agent_to_path):
+    import json as _j
+
+    t = await _tools()
+    r = _j.loads(await t["analyze_stock"].ainvoke({}))
+    md = r["display_markdown"]
+    assert md.startswith("### 📦 Stock analysis · all materials")
+    assert "**Top materials by stock value**" in md
+    assert "| # | Material | Description | Available | Value | Share of value |" in md
+    assert r["materials_with_stock"] >= 1
+
+
+async def test_stock_analysis_unknown_material(add_agent_to_path):
+    import json as _j
+
+    t = await _tools()
+    r = _j.loads(await t["analyze_stock"].ainvoke({"material": "NOPE"}))
+    assert r.get("found") is False or "No stock" in r["display_markdown"]
+
+
+def test_number_formats(add_agent_to_path):
+    from analytics import fmt_amount, fmt_qty
+
+    assert fmt_qty(1234.5) == "1,234.5" and fmt_qty(5.0) == "5" and fmt_qty(0) == "0"
+    assert fmt_amount(1234.5) == "1,234.50"

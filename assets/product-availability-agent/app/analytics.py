@@ -486,6 +486,216 @@ async def inventory_value(ds: DataSource, plant: str | None = None) -> dict:
                 "note": "Value = unrestricted stock x standard price of the plant's valuation area."}
 
 
+# --------------------------------------------------------------------------- stock analysis (pre-rendered view)
+
+STOCK_TYPE_ICON = {"unrestricted": "🟢", "quality inspection": "🟡", "returns": "↩️", "in transfer": "🚚",
+                   "blocked": "⛔", "unspecified": "⚪"}
+STOCK_TYPE_TITLE = {"unrestricted": "Available (unrestricted)", "quality inspection": "Quality inspection",
+                    "returns": "Returns", "in transfer": "In transfer", "blocked": "Blocked", "unspecified": "Other"}
+
+
+def fmt_qty(v: float) -> str:
+    """1234.5 -> '1,234.5'; 5.0 -> '5'."""
+    s = f"{v:,.3f}".rstrip("0").rstrip(".")
+    return s if s not in ("-0", "") else "0"
+
+
+def fmt_amount(v: float) -> str:
+    return f"{v:,.2f}"
+
+
+def _stock_label(r: dict) -> str:
+    return STOCK_TYPE_LABELS.get(r.get("InventoryStockType", ""), r.get("InventoryStockType", "") or "unspecified")
+
+
+async def _prices(ds: DataSource, materials: Sequence[str]) -> dict[tuple, dict]:
+    prices: dict[tuple, dict] = {}
+    materials = sorted(set(materials))
+    for i in range(0, len(materials), 15):
+        for v in await ds.fetch(OP_VALUATION, "Product,ValuationArea,StandardPrice,Currency",
+                                in_filter("Product", materials[i:i + 15]), 500):
+            if num(v.get("StandardPrice")):
+                prices[(v["Product"], v["ValuationArea"])] = v
+    return prices
+
+
+async def stock_analysis(ds: DataSource, material: str | None = None, plant: str | None = None) -> dict:
+    """Stock analysis with a ready-to-show markdown view (one material, or all materials)."""
+    with tracer.start_as_current_span("analytics.stock_analysis"):
+        if material:
+            return await _stock_one(ds, material, plant)
+        return await _stock_all(ds, plant)
+
+
+async def _stock_one(ds: DataSource, material: str, plant: str | None) -> dict:
+    flt = f"Material eq {quote(material)}" + (f" and Plant eq {quote(plant)}" if plant else "")
+    stock, desc, sales, supply, master = await asyncio.gather(
+        ds.fetch(OP_STOCK, STOCK_SELECT, flt), ds.descriptions([material]),
+        ds.fetch(OP_SO_ITEM, SO_SELECT + ",ProductionPlant", f"Material eq {quote(material)}"),
+        ds.fetch(OP_PO_ITEM, PO_SELECT, flt),
+        ds.fetch(OP_PRODUCT, "Product,ProductType,BaseUnit", f"Product eq {quote(material)}", 5))
+    stock = [r for r in stock if r.get("Material") == material and (not plant or r.get("Plant") == plant)]
+    master = [r for r in master if r.get("Product") == material]
+    name = desc.get(material) or ""
+    ptype = master[0].get("ProductType") if master else None
+    unit = next((r.get("MaterialBaseUnit") for r in stock if r.get("MaterialBaseUnit")), None) or \
+        (master[0].get("BaseUnit") if master else "") or ""
+    where = f" in plant {plant}" if plant else ""
+    title = f"### 📦 Stock analysis · {material}" + (f" — {name}" if name else "") + where
+    if not stock and not master:
+        return {"material": material, "found": False,
+                "display_markdown": f"{title}\n\n⚪ No stock records and no product master found for {material}."}
+
+    by_type: dict[str, float] = defaultdict(float)
+    loc: dict[tuple, dict] = {}
+    for r in stock:
+        q = num(r.get("MatlWrhsStkQtyInMatlBaseUnit"))
+        label = _stock_label(r)
+        by_type[label] += q
+        key = (r.get("Plant", ""), r.get("StorageLocation", "") or "—")
+        d = loc.setdefault(key, {"available": 0.0, "other": 0.0})
+        d["available" if label == "unrestricted" else "other"] += q
+    total = sum(by_type.values())
+    available = by_type.get("unrestricted", 0.0)
+
+    prices = await _prices(ds, [material]) if stock else {}
+    value_by_cur: dict[str, float] = defaultdict(float)
+    for (p, _sl), d in loc.items():
+        pr = prices.get((material, p))
+        if pr:
+            d["value"] = d["available"] * num(pr["StandardPrice"])
+            d["currency"] = pr["Currency"]
+            value_by_cur[pr["Currency"]] += d["value"]
+
+    open_sales = [r for r in sales if r.get("Material") == material and r.get("SDProcessStatus") in OPEN_SD_STATUSES
+                  and (not plant or (r.get("ProductionPlant") or plant) == plant)]
+    demand = sum(num(r.get("RequestedQuantity")) for r in open_sales)
+    incoming = sum(num(r.get("OrderQuantity")) for r in supply
+                   if r.get("Material") == material and (not plant or r.get("Plant") == plant)
+                   and not r.get("IsCompletelyDelivered"))
+    cov = coverage_status(available, demand, incoming, ptype)
+
+    # ---- view
+    u = f" {unit}" if unit else ""
+    value_txt = " + ".join(f"{fmt_amount(v)} {c}" for c, v in sorted(value_by_cur.items())) or "no standard price"
+    if cov["status"] == SERVICE_STATUS:
+        headline = f"🛠️ **{material} is a service** — it is delivered without stock."
+    elif demand > 0:
+        headline = (f"{cov['icon']} **{fmt_qty(available)}{u} available** against **{fmt_qty(demand)}{u}** of open demand"
+                    f" — {cov['status']}.")
+    else:
+        headline = f"{'🟢' if available > 0 else '⚪'} **{fmt_qty(available)}{u} available** — no open sales demand."
+    lines = [title, "", f"> {headline}", "",
+             "| 📦 Available | 🟡 Quality insp. | ⛔ Blocked | 🚚 Incoming | 💶 Stock value |",
+             "|---:|---:|---:|---:|---:|",
+             f"| **{fmt_qty(available)}{u}** | {fmt_qty(by_type.get('quality inspection', 0))}{u} | "
+             f"{fmt_qty(by_type.get('blocked', 0))}{u} | {fmt_qty(incoming)}{u} | **{value_txt}** |", ""]
+    if total > 0:
+        lines += [f"**Stock by type**", "", f"| Type | Quantity ({unit}) | Share |", "|:---|---:|:---|"]
+        for label, q in sorted(by_type.items(), key=lambda x: -x[1]):
+            lines.append(f"| {STOCK_TYPE_ICON.get(label, '⚪')} {STOCK_TYPE_TITLE.get(label, label)} | {fmt_qty(q)} | "
+                         f"`{bar(q / total * 100)}` |")
+        lines += ["", "**Stock by location**", "",
+                  f"| Plant | Storage location | Available ({unit}) | Other ({unit}) | Value | Share of stock |",
+                  "|:---|:---|---:|---:|---:|:---|"]
+        for (p, sl), d in sorted(loc.items(), key=lambda x: -(x[1]["available"] + x[1]["other"])):
+            val = f"{fmt_amount(d['value'])} {d['currency']}" if "value" in d else "—"
+            lines.append(f"| {p} | {sl} | {fmt_qty(d['available'])} | {fmt_qty(d['other'])} | {val} | "
+                         f"`{bar((d['available'] + d['other']) / total * 100)}` |")
+    else:
+        lines.append("⚪ No stock on hand" + where + ".")
+    if cov["status"] != SERVICE_STATUS and (demand > 0 or incoming > 0):
+        lines += ["", "**Supply vs. demand**", "",
+                  f"| Open demand ({unit}) | Available ({unit}) | Incoming ({unit}) | Gap ({unit}) | Coverage |",
+                  "|---:|---:|---:|---:|:---|",
+                  f"| {fmt_qty(demand)} | {fmt_qty(available)} | {fmt_qty(incoming)} | "
+                  f"{'🔴 ' if cov['gap'] > 0 else ''}{fmt_qty(cov['gap'])} | "
+                  f"{('`' + cov['coverage_bar'] + '`') if cov['coverage_bar'] else '—'} |"]
+    logger.info("[M2.achieved]: stock analysis for %s", material)
+    return {
+        "material": material, "description": name, "plant_filter": plant, "unit": unit,
+        "available": r2(available), "total_stock": r2(total), "by_stock_type": {k: r2(v) for k, v in by_type.items()},
+        "locations": len(loc), "open_demand": r2(demand), "incoming_supply": r2(incoming), **cov,
+        "stock_value_by_currency": {k: r2(v) for k, v in value_by_cur.items()},
+        "display_markdown": "\n".join(lines),
+    }
+
+
+async def _stock_all(ds: DataSource, plant: str | None) -> dict:
+    stock = await ds.fetch(OP_STOCK, STOCK_SELECT, f"Plant eq {quote(plant)}" if plant else None)
+    stock = [r for r in stock if not plant or r.get("Plant") == plant]
+    where = f" in plant {plant}" if plant else ""
+    title = f"### 📦 Stock analysis · all materials{where}"
+    if not stock:
+        return {"materials": 0, "display_markdown": f"{title}\n\n⚪ No stock records found{where}."}
+    mats: dict[str, dict] = {}
+    type_materials: dict[str, set] = defaultdict(set)
+    for r in stock:
+        q = num(r.get("MatlWrhsStkQtyInMatlBaseUnit"))
+        label = _stock_label(r)
+        m = mats.setdefault(r["Material"], {"available": 0.0, "other": 0.0, "unit": r.get("MaterialBaseUnit") or "",
+                                            "value": 0.0, "currency": None, "plants": set()})
+        m["available" if label == "unrestricted" else "other"] += q
+        m["plants"].add(r.get("Plant", ""))
+        if q > 0:
+            type_materials[label].add(r["Material"])
+    prices = await _prices(ds, list(mats))
+    for r in stock:
+        if _stock_label(r) == "unrestricted":
+            pr = prices.get((r["Material"], r.get("Plant", "")))
+            if pr:
+                mats[r["Material"]]["value"] += num(r.get("MatlWrhsStkQtyInMatlBaseUnit")) * num(pr["StandardPrice"])
+                mats[r["Material"]]["currency"] = pr["Currency"]
+    names = await ds.descriptions(list(mats))
+    value_by_cur: dict[str, float] = defaultdict(float)
+    for m in mats.values():
+        if m["currency"]:
+            value_by_cur[m["currency"]] += m["value"]
+    with_stock = [k for k, m in mats.items() if m["available"] + m["other"] > 0]
+    attention = sorted(k for k, m in mats.items() if m["other"] > 0)
+    unpriced = sorted(k for k, m in mats.items() if m["available"] > 0 and not m["currency"])
+    ranked = sorted(mats.items(), key=lambda x: (-(x[1]["value"]), -(x[1]["available"])))
+    value_txt = " + ".join(f"{fmt_amount(v)} {c}" for c, v in sorted(value_by_cur.items())) or "—"
+
+    lines = [title, "",
+             f"> 🟢 **{len(with_stock)} materials** hold stock in **{len({r.get('Plant') for r in stock})} plant(s)**, "
+             f"worth **{value_txt}**.", "",
+             "| 📦 Materials with stock | 🏭 Plants | 📍 Storage locations | 💶 Stock value | ⚠️ Need attention |",
+             "|---:|---:|---:|---:|---:|",
+             f"| **{len(with_stock)}** | {len({r.get('Plant') for r in stock})} | "
+             f"{len({(r.get('Plant'), r.get('StorageLocation')) for r in stock})} | **{value_txt}** | {len(attention)} |", "",
+             "**Top materials by stock value**", "",
+             "| # | Material | Description | Available | Value | Share of value |",
+             "|---:|:---|:---|---:|---:|:---|"]
+    for i, (k, m) in enumerate(ranked[:10], 1):
+        cur = m["currency"]
+        share = m["value"] / value_by_cur[cur] * 100 if cur and value_by_cur[cur] else None
+        val = f"{fmt_amount(m['value'])} {cur}" if cur else "no price"
+        lines.append(f"| {i} | {k} | {names.get(k, '')} | {fmt_qty(m['available'])} {m['unit']} | {val} | "
+                     f"{('`' + bar(share) + '`') if share is not None else '—'} |")
+    if type_materials:
+        n = len(with_stock) or 1
+        lines += ["", "**Where the stock is (materials per stock type)**", "",
+                  "| Stock type | Materials | Share of materials |", "|:---|---:|:---|"]
+        for label, ms in sorted(type_materials.items(), key=lambda x: -len(x[1])):
+            lines.append(f"| {STOCK_TYPE_ICON.get(label, '⚪')} {STOCK_TYPE_TITLE.get(label, label)} | {len(ms)} | "
+                         f"`{bar(len(ms) / n * 100)}` |")
+    if attention:
+        lines += ["", f"⚠️ **Not freely usable stock** (quality inspection, blocked, returns or in transfer): "
+                      f"{', '.join(attention[:10])}"]
+    if unpriced:
+        lines += ["", f"⚪ No standard price, so not valued: {', '.join(unpriced[:10])}"]
+    logger.info("[M2.achieved]: stock analysis across %d material(s)", len(mats))
+    return {
+        "plant_filter": plant, "materials_with_stock": len(with_stock), "stock_value_by_currency":
+            {k: r2(v) for k, v in value_by_cur.items()},
+        "top_materials": [{"material": k, "available": r2(m["available"]), "unit": m["unit"], "value": r2(m["value"]),
+                           "currency": m["currency"]} for k, m in ranked[:10]],
+        "not_freely_usable": attention, "without_standard_price": unpriced,
+        "display_markdown": "\n".join(lines),
+    }
+
+
 async def portfolio_overview(ds: DataSource) -> dict:
     with tracer.start_as_current_span("analytics.portfolio_overview"):
         products, sales, stock, supply = await asyncio.gather(
@@ -534,6 +744,11 @@ class _ValueIn(BaseModel):
     plant: str | None = Field(default=None, description="Optional plant, e.g. 1010")
 
 
+class _StockIn(BaseModel):
+    material: str | None = Field(default=None, description="Material number, e.g. FG011 (case-sensitive); empty for all materials")
+    plant: str | None = Field(default=None, description="Optional plant, e.g. 1010")
+
+
 class _NoIn(BaseModel):
     pass
 
@@ -558,6 +773,12 @@ def get_analytics_tools(mcp_tools: Sequence[BaseTool]) -> list[StructuredTool]:
         return ds
 
     specs = [
+        ("analyze_stock",
+         "Stock analysis with a ready-made visual answer (display_markdown): for ONE material, stock by type and "
+         "location, value, incoming supply and coverage of open demand; with no material, stock across all materials "
+         "(top by value, stock types, items needing attention). Use for any stock question: 'how much X do we have', "
+         "'stock of X in plant Y', 'stock analysis', 'show our stock'.",
+         _StockIn, stock_analysis),
         ("analyze_product_360",
          "Complete 360° analysis of ONE product: master data, stock by plant and stock type, stock value, "
          "sales (orders, revenue per currency, open demand), incoming purchase orders, availability/coverage "

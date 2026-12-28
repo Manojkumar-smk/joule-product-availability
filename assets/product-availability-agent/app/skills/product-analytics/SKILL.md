@@ -3,7 +3,7 @@ name: product-analytics
 description: |
   [WHAT] Playbook for product analytics answers: which analytics tool to use, how to chain them, and how to present KPIs, insights and next actions.
   [WHEN] Use for any analytical product question: overviews, best sellers, revenue drivers, shortage or stock-out risk, reorder decisions, inventory value, or a deep dive on one product.
-  [NOT] Do not use for a simple stock lookup of one material in one plant; answer that directly with the stock tool.
+  [NOT] Do not use for questions unrelated to products, stock, sales or purchase orders.
   Key terms: analytics, top products, shortage, coverage, inventory value, product 360, portfolio.
 metadata:
   author: product-availability
@@ -35,7 +35,7 @@ result so a planner or sales rep can act on it.
 | Shortages, stock-outs, what to reorder or expedite | `analyze_supply_demand_risk` | Run `analyze_product_360` on the most critical product |
 | Everything about one product, "can we deliver X" | `analyze_product_360` | Point out the single biggest risk or opportunity |
 | Inventory value, capital tied up in stock | `calculate_inventory_value` | Name materials without a standard price |
-| Simple "how much X in plant Y" | stock MCP tool directly | No playbook needed |
+| Stock: "how much X", "stock of X in plant Y", stock analysis, "show our stock" | `analyze_stock` (material optional) | Show `display_markdown` exactly, then insights |
 | Reorder, replenish, "raise a PO for X" | `propose_purchase_order` | Show the draft, wait for a yes, then `create_purchase_order` |
 | Change quantity or price of a PO item, delete an item or a whole PO | `propose_purchase_order_change` | Show before/after, wait for a yes, then `apply_purchase_order_change` |
 
@@ -78,6 +78,9 @@ Keep it short and visual. Structure:
 **Ask next**
 - 2–3 short follow-up questions.
 ```
+
+Tools that return `display_markdown` (e.g. `analyze_stock`) already contain the finished, aligned view: show it
+exactly as returned, without changing numbers, bars or layout, then add **What this means** and **Ask next**.
 
 Formatting rules:
 - **Numbers line up:** every numeric column is right-aligned (`---:`); text columns are left-aligned (`:---`).
