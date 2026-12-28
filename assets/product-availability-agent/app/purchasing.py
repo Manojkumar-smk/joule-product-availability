@@ -348,7 +348,9 @@ async def propose_change(ds: DataSource, read_tools: Sequence[BaseTool], purchas
             return {"status": "not_possible", "reason": f"Purchase order {purchase_order} was not found."}
         active = [r for r in items if not r.get("PurchasingDocumentDeletionCode")]
         if not active:
-            return {"status": "not_possible", "reason": f"Purchase order {purchase_order} has no open items left to change."}
+            return {"status": "not_possible",
+                    "reason": f"Purchase order {purchase_order} has no items left in S/4HANA. Its items were most likely "
+                              "deleted (the purchase order API does not return deleted items), so there is nothing to change."}
 
         if action == "delete_order":
             blocked = [b for b in map(_blocked, active) if b]
@@ -424,8 +426,9 @@ def _arg(tool: BaseTool, name: str, value: Any) -> Any:
     return float(value) if t in ("number", "integer") else str(value)
 
 
-async def apply_change(ds: DataSource, read_tools: Sequence[BaseTool], write_tools: Sequence[BaseTool],
+async def apply_change(read_tools: Sequence[BaseTool], write_tools: Sequence[BaseTool],
                        draft_id: str, user_confirmation: str) -> dict:
+    """Apply a confirmed change draft. Reads S/4HANA uncached before and after writing."""
     with tracer.start_as_current_span("purchasing.apply_change"):
         _purge_drafts(time.time())
         entry = _DRAFTS.get(draft_id)
@@ -442,7 +445,7 @@ async def apply_change(ds: DataSource, read_tools: Sequence[BaseTool], write_too
         po = c["purchase_order"]
 
         # Refuse if the order moved on since the draft (another user, a goods receipt, an invoice).
-        _, items = await _read_order(ds, read_tools, po)
+        _, items = await _read_order(DataSource(read_tools), read_tools, po)   # fresh, never cached
         current = {r.get("PurchaseOrderItem"): r for r in items}
         for it, (qty, price) in c["snapshot"].items():
             r = current.get(it)
@@ -469,7 +472,7 @@ async def apply_change(ds: DataSource, read_tools: Sequence[BaseTool], write_too
             return {"status": "failed", "error": str(e)}
 
         entry["created_po"] = po
-        _, after_items = await _read_order(ds, read_tools, po)
+        _, after_items = await _read_order(DataSource(read_tools), read_tools, po)   # fresh read of the result
         logger.info("[M7.achieved]: %s applied to purchase order %s from draft %s", c["action"], po, draft_id)
         return {"status": "applied", "purchase_order": po, "action": c["action"], "draft_id": draft_id,
                 "items_now": [{**_item_view(r), "deletion_code": r.get("PurchasingDocumentDeletionCode") or ""}
@@ -506,11 +509,11 @@ class _ApplyIn(BaseModel):
 
 
 def get_purchasing_tools(read_tools: Sequence[BaseTool], write_tools: Sequence[BaseTool]) -> list[StructuredTool]:
-    ds = DataSource(read_tools)
+    # A new DataSource (and so an empty cache) per call: drafts must reflect S/4HANA as it is now.
 
     async def _propose(**kw: Any) -> str:
         try:
-            return json.dumps(await propose(ds, read_tools, **kw), ensure_ascii=False, default=str)
+            return json.dumps(await propose(DataSource(read_tools), read_tools, **kw), ensure_ascii=False, default=str)
         except AnalyticsError as e:
             logger.info("[M4.missed]: %s", e)
             return json.dumps({"status": "error", "error": str(e)})
@@ -523,14 +526,14 @@ def get_purchasing_tools(read_tools: Sequence[BaseTool], write_tools: Sequence[B
 
     async def _propose_change(**kw: Any) -> str:
         try:
-            return json.dumps(await propose_change(ds, read_tools, **kw), ensure_ascii=False, default=str)
+            return json.dumps(await propose_change(DataSource(read_tools), read_tools, **kw), ensure_ascii=False, default=str)
         except AnalyticsError as e:
             logger.info("[M6.missed]: %s", e)
             return json.dumps({"status": "error", "error": str(e)})
 
     async def _apply_change(**kw: Any) -> str:
         try:
-            return json.dumps(await apply_change(ds, read_tools, write_tools, **kw), ensure_ascii=False, default=str)
+            return json.dumps(await apply_change(read_tools, write_tools, **kw), ensure_ascii=False, default=str)
         except AnalyticsError as e:
             return json.dumps({"status": "error", "error": str(e)})
 

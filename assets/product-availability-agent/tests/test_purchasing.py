@@ -306,7 +306,7 @@ async def test_apply_sends_exactly_the_drafted_change(action, extra, tool, expec
         "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv",
         "delete_a_purchaseorder_for_api_purchaseorder_process_srv")]
     d = await propose_change(ds, read, "4500000010", action, **extra)
-    r = await apply_change(ds, read, writes, d["draft_id"], "yes")
+    r = await apply_change(read, writes, d["draft_id"], "yes")
     assert r["status"] == "applied"
     assert calls == [(tool, expected)]
 
@@ -321,7 +321,7 @@ async def test_apply_refuses_when_the_order_changed_since_the_draft():
     calls = []
     d = await propose_change(ds, read, "4500000010", "change_quantity", new_quantity=12)
     _DRAFTS[d["draft_id"]]["change"]["snapshot"]["10"] = (7.0, 95.0)   # someone changed the quantity meanwhile
-    r = await apply_change(ds, read, [_capturing("update_a_purchaseorderitem_for_api_purchaseorder_process_srv", calls)],
+    r = await apply_change(read, [_capturing("update_a_purchaseorderitem_for_api_purchaseorder_process_srv", calls)],
                            d["draft_id"], "yes")
     assert r["status"] == "rejected" and "changed since the draft" in r["reason"]
     assert calls == []
@@ -335,7 +335,7 @@ async def test_apply_reports_s4hana_errors():
     read, _ = split_write_tools(await get_mcp_tools())
     ds = DataSource(read)
     d = await propose_change(ds, read, "4500000010", "delete_order")
-    r = await apply_change(ds, read, [_capturing("delete_a_purchaseorder_for_api_purchaseorder_process_srv", [],
+    r = await apply_change(read, [_capturing("delete_a_purchaseorder_for_api_purchaseorder_process_srv", [],
                                                  fail="Purchase order 4500000010 is locked")], d["draft_id"], "yes")
     assert r["status"] == "failed" and "locked" in r["error"]
 
@@ -366,3 +366,36 @@ async def test_update_and_delete_tools_are_write_tools():
     assert {"update_a_purchaseorderitem_for_api_purchaseorder_process_srv",
             "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv",
             "delete_a_purchaseorder_for_api_purchaseorder_process_srv"} <= names
+
+
+async def test_apply_reads_s4hana_fresh_not_from_a_cache():
+    """A cached read once hid the applied change; reads around a write must bypass any cache."""
+    from mcp_providers.agw import get_mcp_tools
+    from purchasing import ITEM_FIELDS, apply_change, propose_change, split_write_tools
+    from analytics import OP_PO_ITEM, DataSource
+
+    read, _ = split_write_tools(await get_mcp_tools())
+    ds = DataSource(read)
+    d = await propose_change(ds, read, "4500000010", "change_quantity", new_quantity=12)
+    # poison the draft's cache: if apply used it, the snapshot check would see quantity 7 and refuse
+    ds._cache[(OP_PO_ITEM, ITEM_FIELDS, "PurchaseOrder eq '4500000010'", 200)] = [
+        {"PurchaseOrder": "4500000010", "PurchaseOrderItem": "10", "OrderQuantity": "7", "NetPriceAmount": "95.00"}]
+    r = await apply_change(read, [_capturing("update_a_purchaseorderitem_for_api_purchaseorder_process_srv", [])],
+                           d["draft_id"], "yes")
+    assert r["status"] == "applied"
+
+
+async def test_each_tool_call_reads_fresh_data(po, monkeypatch):
+    import analytics
+
+    created = []
+    original = analytics.DataSource.__init__
+
+    def counting(self, *a, **kw):
+        created.append(1)
+        original(self, *a, **kw)
+
+    monkeypatch.setattr(analytics.DataSource, "__init__", counting)
+    await run(po, "propose_purchase_order", material="P001", plant="1010")
+    await run(po, "propose_purchase_order", material="P001", plant="1010")
+    assert len(created) >= 2
