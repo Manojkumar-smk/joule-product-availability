@@ -127,7 +127,8 @@ def test_coverage_status_service_product():
 
 @pytest.mark.parametrize("pct,expected", [
     (0, "░░░░░░░░░░ 0%"), (70, "███████░░░ 70%"), (100, "██████████ 100%"),
-    (170, "██████████ 170%"), (None, ""), (-5, "░░░░░░░░░░ 0%"),
+    (170, "██████████ 170%"), (200, "██████████ 200%"), (5000, "██████████ >200%"),
+    (0.3, "░░░░░░░░░░ <1%"), (None, ""), (-5, "░░░░░░░░░░ 0%"),
 ])
 def test_bar(pct, expected):
     from analytics import bar

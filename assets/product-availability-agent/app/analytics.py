@@ -235,6 +235,7 @@ SERVICE_STATUS = "service: no stock needed"
 STATUS_ICON = {"critical: no stock or supply": "🔴", "shortage risk": "🔴", "covered only with incoming supply": "🟠",
                "covered from stock": "🟢", "no open demand": "⚪", "no stock, no open demand": "⚪", SERVICE_STATUS: "🛠️"}
 BAR_WIDTH = 10
+BAR_CAP_PCT = 200.0
 
 
 def bar(pct: float | None, width: int = BAR_WIDTH) -> str:
@@ -243,7 +244,13 @@ def bar(pct: float | None, width: int = BAR_WIDTH) -> str:
         return ""
     pct = max(pct, 0.0)
     filled = round(min(pct, 100.0) / 100 * width)
-    return "█" * filled + "░" * (width - filled) + f" {pct:.0f}%"
+    if pct > BAR_CAP_PCT:
+        label = f">{BAR_CAP_PCT:.0f}%"          # e.g. 5000% coverage reads better as ">200%"
+    elif 0 < pct < 1:
+        label = "<1%"                           # small but not zero
+    else:
+        label = f"{pct:.0f}%"
+    return "█" * filled + "░" * (width - filled) + f" {label}"
 
 
 def coverage_status(available: float, open_demand: float, incoming: float,
