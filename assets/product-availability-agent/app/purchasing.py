@@ -42,7 +42,8 @@ OP_PRODUCT_PLANT = "list_a_productplant_for_api_product_srv"
 OP_PO_GET = "get_a_purchaseorder_for_api_purchaseorder_process_srv"
 OP_PO_CREATE = "create_a_purchaseorder_for_api_purchaseorder_process_srv"
 
-WRITE_PREFIXES = ("create_", "update_", "delete_")
+# batch_ is included: an OData $batch can carry creates, changes and deletes.
+WRITE_PREFIXES = ("create_", "update_", "delete_", "batch_")
 EXTERNAL_PROCUREMENT = {"F", "X"}      # F = external procurement, X = both
 PO_TYPE = "NB"                          # standard purchase order
 DRAFT_TTL_SECONDS = 30 * 60

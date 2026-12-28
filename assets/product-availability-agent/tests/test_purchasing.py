@@ -28,8 +28,9 @@ async def test_write_tools_are_hidden_from_the_llm():
     from purchasing import split_write_tools
 
     read, write = split_write_tools(await get_mcp_tools())
-    assert [t.name for t in write] == ["create_a_purchaseorder_for_api_purchaseorder_process_srv"]
-    assert not any(t.name.startswith(("create_", "update_", "delete_")) for t in read)
+    assert "create_a_purchaseorder_for_api_purchaseorder_process_srv" in [t.name for t in write]
+    assert "batch_for_api_purchaseorder_process_srv" in [t.name for t in write]
+    assert not any(t.name.startswith(("create_", "update_", "delete_", "batch_")) for t in read)
 
 
 # --------------------------------------------------------------------- propose
