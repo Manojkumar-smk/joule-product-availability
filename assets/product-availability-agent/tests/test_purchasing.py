@@ -184,3 +184,16 @@ async def test_create_sends_items_as_a_list_when_the_tool_declares_an_array():
     assert r["status"] == "created" and r["purchase_order"] == "4500000100"
     assert sent["purchaseorder"] == ""
     assert sent["to_purchaseorderitem"][0]["Material"] == "P001"
+
+
+@pytest.mark.parametrize("schema,expected", [
+    ({"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "null"}]}, "array"),
+    ({"type": ["string", "null"]}, "string"),
+    ({"type": "object"}, "object"),
+    ({}, "array"),
+    (None, "array"),
+])
+def test_declared_type(schema, expected):
+    from purchasing import _declared_type
+
+    assert _declared_type(schema) == expected

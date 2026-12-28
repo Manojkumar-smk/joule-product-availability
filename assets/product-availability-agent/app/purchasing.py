@@ -209,6 +209,25 @@ async def propose(ds: DataSource, read_tools: Sequence[BaseTool], material: str,
 
 # --------------------------------------------------------------------------- step 2: create
 
+def _declared_type(schema) -> str:
+    """JSON-schema type of an argument, looking inside anyOf/oneOf (optional args are [T, null]).
+
+    Defaults to "array": the deployed purchase order service takes the items as a list.
+    """
+    if not isinstance(schema, dict):
+        return "array"
+    declared = schema.get("type")
+    if isinstance(declared, list):
+        declared = next((t for t in declared if t != "null"), None)
+    if isinstance(declared, str):
+        return declared
+    for option in schema.get("anyOf") or schema.get("oneOf") or []:
+        found = _declared_type(option) if isinstance(option, dict) and option.get("type") != "null" else None
+        if found:
+            return found
+    return "array"
+
+
 def build_payload(draft: dict, item_type: str | None = "array") -> dict:
     """Payload for the generated create tool; the item block follows the type the tool declares.
 
@@ -244,7 +263,7 @@ async def create(write_tools: Sequence[BaseTool], draft_id: str, user_confirmati
             return {"status": "rejected",
                     "reason": "The user has not clearly confirmed. Ask them to confirm the draft before creating it."}
         tool = _tool(write_tools, OP_PO_CREATE)
-        item_type = (getattr(tool, "args", {}) or {}).get("to_purchaseorderitem", {}).get("type")
+        item_type = _declared_type((getattr(tool, "args", {}) or {}).get("to_purchaseorderitem"))
         payload = build_payload(entry["draft"], item_type=item_type)
         try:
             created = _single(await tool.ainvoke(payload))
