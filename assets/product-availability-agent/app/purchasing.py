@@ -209,19 +209,24 @@ async def propose(ds: DataSource, read_tools: Sequence[BaseTool], material: str,
 
 # --------------------------------------------------------------------------- step 2: create
 
-def build_payload(draft: dict, item_as_string: bool = False) -> dict:
+def build_payload(draft: dict, item_type: str | None = "array") -> dict:
+    """Payload for the generated create tool; the item block follows the type the tool declares.
+
+    array -> plain list of items, string -> JSON text of that list, anything else -> OData {"results": [...]}.
+    """
     item = draft["item"]
-    items = {"results": [{
+    rows = [{
         "PurchaseOrderItem": "10", "Material": item["material"], "Plant": item["plant"],
         "OrderQuantity": item["quantity"], "PurchaseOrderQuantityUnit": item["unit"],
         "NetPriceAmount": item["net_price"], "DocumentCurrency": draft["currency"],
-    }]}
+    }]
+    items = rows if item_type in ("array", "string") else {"results": rows}
     return {
         "purchaseorder": "",   # empty key: S/4HANA assigns the number from its number range
         "companycode": draft["company_code"], "purchaseordertype": draft["purchase_order_type"],
         "supplier": draft["supplier"], "purchasingorganization": draft["purchasing_organization"],
         "purchasinggroup": draft["purchasing_group"], "documentcurrency": draft["currency"],
-        "to_purchaseorderitem": json.dumps(items) if item_as_string else items,
+        "to_purchaseorderitem": json.dumps(items) if item_type == "string" else items,
     }
 
 
@@ -240,7 +245,7 @@ async def create(write_tools: Sequence[BaseTool], draft_id: str, user_confirmati
                     "reason": "The user has not clearly confirmed. Ask them to confirm the draft before creating it."}
         tool = _tool(write_tools, OP_PO_CREATE)
         item_type = (getattr(tool, "args", {}) or {}).get("to_purchaseorderitem", {}).get("type")
-        payload = build_payload(entry["draft"], item_as_string=item_type == "string")
+        payload = build_payload(entry["draft"], item_type=item_type)
         try:
             created = _single(await tool.ainvoke(payload))
         except AnalyticsError as e:

@@ -135,8 +135,9 @@ def test_payload_leaves_the_po_number_to_s4hana():
              "item": {"material": "TG10", "plant": "1010", "quantity": "1", "unit": "PC", "net_price": "13.00"}}
     p = build_payload(draft)
     assert p["purchaseorder"] == ""
-    assert p["to_purchaseorderitem"]["results"][0]["Material"] == "TG10"
-    assert json.loads(build_payload(draft, item_as_string=True)["to_purchaseorderitem"])["results"][0]["Plant"] == "1010"
+    assert p["to_purchaseorderitem"][0]["Material"] == "TG10"
+    assert json.loads(build_payload(draft, item_type="string")["to_purchaseorderitem"])[0]["Plant"] == "1010"
+    assert build_payload(draft, item_type=None)["to_purchaseorderitem"]["results"][0]["OrderQuantity"] == "1"
 
 
 @pytest.mark.parametrize("text,ok", [
@@ -156,3 +157,30 @@ def test_single_entity_errors():
     assert _single({"body": {"d": {"PurchaseOrder": "1", "__metadata": {}}}}) == {"PurchaseOrder": "1"}
     with pytest.raises(AnalyticsError):
         _single({"statusCode": 403, "body": "Forbidden"})
+
+
+async def test_create_sends_items_as_a_list_when_the_tool_declares_an_array():
+    """The deployed create tool types to_purchaseorderitem as an array (seen live)."""
+    from mcp_providers.agw import get_mcp_tools
+    from purchasing import create, propose, split_write_tools
+    from analytics import DataSource
+
+    sent = {}
+
+    class _Args(BaseModel):
+        model_config = {"extra": "allow"}
+        purchaseorder: str
+        to_purchaseorderitem: list[dict]
+
+    async def capture(**kw):
+        sent.update(kw)
+        return json.dumps({"body": {"d": {"PurchaseOrder": "4500000100"}}, "statusCode": 201})
+
+    live_like = StructuredTool(name="create_a_purchaseorder_for_api_purchaseorder_process_srv",
+                               description="x", args_schema=_Args, coroutine=capture)
+    read, _ = split_write_tools(await get_mcp_tools())
+    draft = await propose(DataSource(read), read, material="P001", plant="1010")
+    r = await create([live_like], draft["draft_id"], "yes, create it")
+    assert r["status"] == "created" and r["purchase_order"] == "4500000100"
+    assert sent["purchaseorder"] == ""
+    assert sent["to_purchaseorderitem"][0]["Material"] == "P001"
