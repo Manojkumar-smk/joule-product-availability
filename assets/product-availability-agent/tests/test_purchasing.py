@@ -197,3 +197,172 @@ def test_declared_type(schema, expected):
     from purchasing import _declared_type
 
     assert _declared_type(schema) == expected
+
+
+# --------------------------------------------------------------------- change: draft
+
+async def test_change_quantity_draft_defaults_to_the_only_item(po):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action="change_quantity", new_quantity=12)
+    assert r["status"] == "change_draft" and r["draft_id"].startswith("PO-CHANGE-")
+    assert r["before"][0]["quantity"] == "10" and r["after"][0]["quantity"] == "12"
+    assert r["value_before"] == 950.0 and r["value_after"] == 1140.0 and r["value_change"] == 190.0
+    assert "Nothing has been written" in r["next_step"]
+
+
+async def test_change_price_draft(po):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action="change_price", item="10", new_price=90)
+    assert r["status"] == "change_draft"
+    assert r["after"][0]["net_price"] == "90.00" and r["value_change"] == -50.0
+
+
+@pytest.mark.parametrize("action", ["delete_item", "delete_order"])
+async def test_delete_drafts(po, action):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action=action)
+    assert r["status"] == "change_draft"
+    assert r["value_after"] == 0 and r["value_change"] == -950.0
+
+
+@pytest.mark.parametrize("args,status", [
+    ({"action": "change_quantity"}, "needs_input"),
+    ({"action": "change_quantity", "new_quantity": 0}, "needs_input"),
+    ({"action": "change_price"}, "needs_input"),
+    ({"action": "change_quantity", "item": "20", "new_quantity": 5}, "needs_input"),
+    ({"action": "change_quantity", "new_quantity": 10}, "no_change"),
+    ({"action": "change_price", "new_price": 95}, "no_change"),
+    ({"action": "rename"}, "needs_input"),
+])
+async def test_change_draft_input_checks(po, args, status):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000010", **args)
+    assert r["status"] == status
+
+
+async def test_change_refuses_delivered_items(po):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000011", action="delete_order")
+    assert r["status"] == "not_possible" and "completely delivered" in r["reason"]
+    r = await run(po, "propose_purchase_order_change", purchase_order="4500000011", action="change_quantity", new_quantity=1)
+    assert r["status"] == "not_possible"
+
+
+async def test_change_unknown_order(po):
+    r = await run(po, "propose_purchase_order_change", purchase_order="4599999999", action="delete_order")
+    assert r["status"] == "not_possible"
+
+
+# --------------------------------------------------------------------- change: apply
+
+async def test_apply_change_after_confirmation_and_only_once(po):
+    d = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action="change_quantity", new_quantity=12)
+    assert (await run(po, "apply_purchase_order_change", draft_id=d["draft_id"], user_confirmation="no"))["status"] == "rejected"
+    r = await run(po, "apply_purchase_order_change", draft_id=d["draft_id"], user_confirmation="Yes, change it")
+    assert r["status"] == "applied" and r["purchase_order"] == "4500000010" and r["items_now"]
+    again = await run(po, "apply_purchase_order_change", draft_id=d["draft_id"], user_confirmation="yes")
+    assert again["status"] == "already_applied"
+
+
+async def test_create_and_change_drafts_do_not_mix(po):
+    change = await run(po, "propose_purchase_order_change", purchase_order="4500000010", action="delete_order")
+    create = await run(po, "propose_purchase_order", material="P001", plant="1010")
+    assert (await run(po, "create_purchase_order", draft_id=change["draft_id"], user_confirmation="yes"))["status"] == "rejected"
+    assert (await run(po, "apply_purchase_order_change", draft_id=create["draft_id"], user_confirmation="yes"))["status"] == "rejected"
+
+
+def _capturing(name, calls, result='{"statusCode": 204, "body": ""}', fail=None):
+    class _Args(BaseModel):   # the fields the generated update/delete tools declare
+        purchaseorder: str | None = None
+        purchaseorderitem: str | None = None
+        orderquantity: str | None = None
+        netpriceamount: str | None = None
+        if_match: str | None = None
+
+    async def run_(**kw):
+        calls.append((name, {k: v for k, v in kw.items() if v is not None}))
+        if fail:
+            raise ToolException(fail)
+        return result
+
+    return StructuredTool(name=name, description="x", args_schema=_Args, coroutine=run_)
+
+
+@pytest.mark.parametrize("action,extra,tool,expected", [
+    ("change_quantity", {"new_quantity": 12}, "update_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+     {"purchaseorder": "4500000010", "purchaseorderitem": "10", "orderquantity": "12", "if_match": "*"}),
+    ("change_price", {"new_price": 90}, "update_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+     {"purchaseorder": "4500000010", "purchaseorderitem": "10", "netpriceamount": "90.00", "if_match": "*"}),
+    ("delete_item", {}, "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+     {"purchaseorder": "4500000010", "purchaseorderitem": "10", "if_match": "*"}),
+    ("delete_order", {}, "delete_a_purchaseorder_for_api_purchaseorder_process_srv",
+     {"purchaseorder": "4500000010", "if_match": "*"}),
+])
+async def test_apply_sends_exactly_the_drafted_change(action, extra, tool, expected):
+    from mcp_providers.agw import get_mcp_tools
+    from purchasing import apply_change, propose_change, split_write_tools
+    from analytics import DataSource
+
+    read, _ = split_write_tools(await get_mcp_tools())
+    ds = DataSource(read)
+    calls = []
+    writes = [_capturing(n, calls) for n in (
+        "update_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+        "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+        "delete_a_purchaseorder_for_api_purchaseorder_process_srv")]
+    d = await propose_change(ds, read, "4500000010", action, **extra)
+    r = await apply_change(ds, read, writes, d["draft_id"], "yes")
+    assert r["status"] == "applied"
+    assert calls == [(tool, expected)]
+
+
+async def test_apply_refuses_when_the_order_changed_since_the_draft():
+    from mcp_providers.agw import get_mcp_tools
+    from purchasing import _DRAFTS, apply_change, propose_change, split_write_tools
+    from analytics import DataSource
+
+    read, _ = split_write_tools(await get_mcp_tools())
+    ds = DataSource(read)
+    calls = []
+    d = await propose_change(ds, read, "4500000010", "change_quantity", new_quantity=12)
+    _DRAFTS[d["draft_id"]]["change"]["snapshot"]["10"] = (7.0, 95.0)   # someone changed the quantity meanwhile
+    r = await apply_change(ds, read, [_capturing("update_a_purchaseorderitem_for_api_purchaseorder_process_srv", calls)],
+                           d["draft_id"], "yes")
+    assert r["status"] == "rejected" and "changed since the draft" in r["reason"]
+    assert calls == []
+
+
+async def test_apply_reports_s4hana_errors():
+    from mcp_providers.agw import get_mcp_tools
+    from purchasing import apply_change, propose_change, split_write_tools
+    from analytics import DataSource
+
+    read, _ = split_write_tools(await get_mcp_tools())
+    ds = DataSource(read)
+    d = await propose_change(ds, read, "4500000010", "delete_order")
+    r = await apply_change(ds, read, [_capturing("delete_a_purchaseorder_for_api_purchaseorder_process_srv", [],
+                                                 fail="Purchase order 4500000010 is locked")], d["draft_id"], "yes")
+    assert r["status"] == "failed" and "locked" in r["error"]
+
+
+def test_write_result_checks():
+    from analytics import AnalyticsError
+    from purchasing import _write_ok
+
+    _write_ok('{"statusCode": 204, "body": ""}')
+    _write_ok("")
+    with pytest.raises(AnalyticsError):
+        _write_ok({"statusCode": 412, "body": "Precondition failed"})
+
+
+def test_change_tools_hidden_and_confirmation_words():
+    from purchasing import is_confirmation
+
+    assert is_confirmation("Yes, delete it") and is_confirmation("apply it")
+    assert not is_confirmation("don't delete it")
+
+
+async def test_update_and_delete_tools_are_write_tools():
+    from mcp_providers.agw import get_mcp_tools
+    from purchasing import split_write_tools
+
+    read, write = split_write_tools(await get_mcp_tools())
+    names = {t.name for t in write}
+    assert {"update_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+            "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+            "delete_a_purchaseorder_for_api_purchaseorder_process_srv"} <= names

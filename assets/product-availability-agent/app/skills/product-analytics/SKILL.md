@@ -37,6 +37,7 @@ result so a planner or sales rep can act on it.
 | Inventory value, capital tied up in stock | `calculate_inventory_value` | Name materials without a standard price |
 | Simple "how much X in plant Y" | stock MCP tool directly | No playbook needed |
 | Reorder, replenish, "raise a PO for X" | `propose_purchase_order` | Show the draft, wait for a yes, then `create_purchase_order` |
+| Change quantity or price of a PO item, delete an item or a whole PO | `propose_purchase_order_change` | Show before/after, wait for a yes, then `apply_purchase_order_change` |
 
 If the question combines intents (e.g. "top products and whether we can deliver them"), call the tools
 in sequence: rank first, then `analyze_product_360` for the top 1–3 products.
@@ -87,6 +88,23 @@ labels: 🔴 critical / shortage risk, 🟠 covered only with incoming supply, �
 4. Call `create_purchase_order` only when the user's latest message clearly confirms. Pass their exact words
    as `user_confirmation`. Never confirm on their behalf, and never create in the same turn as the draft.
 5. Report the new purchase order number. If S/4HANA rejects it, relay the error verbatim.
+
+## Purchase order changes: before/after first, apply only on a clear yes
+
+Actions: `change_quantity` (new_quantity), `change_price` (new_price), `delete_item`, `delete_order`.
+
+1. Call `propose_purchase_order_change` with the purchase order number, the action and the new value. Pass `item`
+   only if the user names one; an order with one open item needs none. Nothing is written.
+2. If the status is `needs_input`, ask for exactly what is missing (list the items when it returns them). If it
+   is `not_possible` or `no_change`, explain why and stop. Delivered, invoiced or already deleted items cannot be
+   changed.
+3. Show a before/after table (item, material, quantity, net price, value) and the value change. For deletions say
+   plainly that the item or the whole order will be deleted and its open quantity no longer counts as incoming
+   supply. End with: "Shall I apply this change?"
+4. Call `apply_purchase_order_change` only when the user's latest message clearly confirms; pass their exact
+   words. Never apply in the same turn as the draft.
+5. Report what S/4HANA shows now (`items_now`). If it refuses, or the order changed since the draft, relay that
+   and offer a new draft.
 
 ## Examples
 

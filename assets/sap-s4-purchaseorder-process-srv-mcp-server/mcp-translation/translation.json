@@ -499,6 +499,208 @@
       "annotations": {
         "readOnlyHint": true
       }
+    },
+    {
+      "name": "delete_a_purchaseorder_for_api_purchaseorder_process_srv",
+      "title": "delete_A_PurchaseOrder_for_api_purchaseorder_process_srv",
+      "description": "Delete an entity from A_PurchaseOrder EntitySet in the api_purchaseorder_process_srv service.",
+      "odataType": {
+        "entitySet": {
+          "name": "A_PurchaseOrder",
+          "crudOperation": "delete",
+          "parameters": [
+            {
+              "name": "PurchaseOrder",
+              "newParameterName": "purchaseorder"
+            },
+            {
+              "name": "if_match"
+            }
+          ]
+        },
+        "responseHeaders": [
+          {
+            "name": "age"
+          },
+          {
+            "name": "cache-control"
+          },
+          {
+            "name": "expires"
+          },
+          {
+            "name": "last-modified"
+          },
+          {
+            "name": "x-request-id"
+          },
+          {
+            "name": "x-correlation-id"
+          },
+          {
+            "name": "content-type"
+          },
+          {
+            "name": "content-encoding"
+          },
+          {
+            "name": "content-language"
+          },
+          {
+            "name": "content-length"
+          },
+          {
+            "name": "dataserviceversion"
+          },
+          {
+            "name": "sap-message"
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    },
+    {
+      "name": "update_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+      "title": "update_A_PurchaseOrderItem_for_api_purchaseorder_process_srv",
+      "description": "Update an entity in A_PurchaseOrderItem EntitySet in the api_purchaseorder_process_srv service. Provide the key properties to identify the entity and the properties to update in the request body. If the structure of the entity is not known, call get_metadata_api_purchaseorder_process_srv tool first to get the metadata.",
+      "odataType": {
+        "entitySet": {
+          "name": "A_PurchaseOrderItem",
+          "crudOperation": "update",
+          "parameters": [
+            {
+              "name": "PurchaseOrder",
+              "newParameterName": "purchaseorder"
+            },
+            {
+              "name": "PurchaseOrderItem",
+              "newParameterName": "purchaseorderitem"
+            },
+            {
+              "name": "OrderQuantity",
+              "newParameterName": "orderquantity"
+            },
+            {
+              "name": "NetPriceAmount",
+              "newParameterName": "netpriceamount"
+            },
+            {
+              "name": "if_match"
+            }
+          ]
+        },
+        "responseHeaders": [
+          {
+            "name": "age"
+          },
+          {
+            "name": "cache-control"
+          },
+          {
+            "name": "expires"
+          },
+          {
+            "name": "last-modified"
+          },
+          {
+            "name": "x-request-id"
+          },
+          {
+            "name": "x-correlation-id"
+          },
+          {
+            "name": "content-type"
+          },
+          {
+            "name": "content-encoding"
+          },
+          {
+            "name": "content-language"
+          },
+          {
+            "name": "content-length"
+          },
+          {
+            "name": "dataserviceversion"
+          },
+          {
+            "name": "etag"
+          },
+          {
+            "name": "sap-message"
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    },
+    {
+      "name": "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv",
+      "title": "delete_A_PurchaseOrderItem_for_api_purchaseorder_process_srv",
+      "description": "Delete an entity from A_PurchaseOrderItem EntitySet in the api_purchaseorder_process_srv service.",
+      "odataType": {
+        "entitySet": {
+          "name": "A_PurchaseOrderItem",
+          "crudOperation": "delete",
+          "parameters": [
+            {
+              "name": "PurchaseOrder",
+              "newParameterName": "purchaseorder"
+            },
+            {
+              "name": "PurchaseOrderItem",
+              "newParameterName": "purchaseorderitem"
+            },
+            {
+              "name": "if_match"
+            }
+          ]
+        },
+        "responseHeaders": [
+          {
+            "name": "age"
+          },
+          {
+            "name": "cache-control"
+          },
+          {
+            "name": "expires"
+          },
+          {
+            "name": "last-modified"
+          },
+          {
+            "name": "x-request-id"
+          },
+          {
+            "name": "x-correlation-id"
+          },
+          {
+            "name": "content-type"
+          },
+          {
+            "name": "content-encoding"
+          },
+          {
+            "name": "content-language"
+          },
+          {
+            "name": "content-length"
+          },
+          {
+            "name": "dataserviceversion"
+          },
+          {
+            "name": "sap-message"
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
     }
   ]
 }

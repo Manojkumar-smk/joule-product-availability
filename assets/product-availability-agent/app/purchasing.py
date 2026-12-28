@@ -1,7 +1,8 @@
-"""Purchase order proposals with a human confirmation step.
+"""Purchase order proposals and changes with a human confirmation step.
 
-The agent may create exactly one kind of document in S/4HANA: a standard
-purchase order that replenishes a shortage. It happens in two steps:
+The agent may write purchase orders in S/4HANA in two ways, both in two steps.
+
+Create a standard purchase order that replenishes a shortage:
 
 1. ``propose_purchase_order`` reads live data through the MCP tools (plant
    data, stock, open sales demand, open purchase orders, the last purchase
@@ -10,13 +11,25 @@ purchase order that replenishes a shortage. It happens in two steps:
    own confirming words. The purchase order number is always left empty so
    S/4HANA assigns it from its number range.
 
-The raw MCP write tools (create_/update_/delete_) are never given to the LLM:
-``split_write_tools`` removes them from its tool list, and only this module
-calls the create tool, with a payload built in code.
+Change an existing purchase order (item quantity, item net price, delete an
+item, or delete the whole order):
+
+1. ``propose_purchase_order_change`` reads the order and its items, refuses
+   items that are deleted, completely delivered or finally invoiced, and
+   stores a change draft showing before and after. Nothing is written.
+2. ``apply_purchase_order_change`` applies a stored change draft, only with
+   the user's own confirming words, and only if the item still looks exactly
+   as it did in the draft (otherwise someone changed it in between).
+
+The raw MCP write tools (create_/update_/delete_/batch_) are never given to
+the LLM: ``split_write_tools`` removes them from its tool list, and only this
+module calls them, with payloads built in code.
 
 Milestones (logged as ``[Mx.achieved|missed]``):
   M4  purchase order draft prepared
   M5  purchase order created in S/4HANA after user confirmation
+  M6  purchase order change draft prepared
+  M7  purchase order change applied in S/4HANA after user confirmation
 """
 from __future__ import annotations
 
@@ -41,6 +54,10 @@ tracer = trace.get_tracer(__name__)
 OP_PRODUCT_PLANT = "list_a_productplant_for_api_product_srv"
 OP_PO_GET = "get_a_purchaseorder_for_api_purchaseorder_process_srv"
 OP_PO_CREATE = "create_a_purchaseorder_for_api_purchaseorder_process_srv"
+OP_PO_ITEM_UPDATE = "update_a_purchaseorderitem_for_api_purchaseorder_process_srv"
+OP_PO_ITEM_DELETE = "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv"
+OP_PO_DELETE = "delete_a_purchaseorder_for_api_purchaseorder_process_srv"
+CHANGE_ACTIONS = ("change_quantity", "change_price", "delete_item", "delete_order")
 
 # batch_ is included: an OData $batch can carry creates, changes and deletes.
 WRITE_PREFIXES = ("create_", "update_", "delete_", "batch_")
@@ -49,7 +66,7 @@ PO_TYPE = "NB"                          # standard purchase order
 DRAFT_TTL_SECONDS = 30 * 60
 MAX_DRAFTS = 200
 
-_CONFIRM = re.compile(r"\b(yes|yep|confirm(ed)?|approve(d)?|go ahead|proceed|create it|do it|ok(ay)?)\b", re.I)
+_CONFIRM = re.compile(r"\b(yes|yep|confirm(ed)?|approve(d)?|go ahead|proceed|(create|change|update|delete|apply) it|do it|ok(ay)?)\b", re.I)
 _DECLINE = re.compile(r"\b(no|not|don'?t|do not|cancel|stop|wait)\b", re.I)
 
 # Drafts live in this process only. They expire after DRAFT_TTL_SECONDS.
@@ -253,7 +270,7 @@ async def create(write_tools: Sequence[BaseTool], draft_id: str, user_confirmati
     with tracer.start_as_current_span("purchasing.create"):
         _purge_drafts(time.time())
         entry = _DRAFTS.get(draft_id)
-        if not entry:
+        if not entry or entry.get("kind", "create") != "create":
             return {"status": "rejected", "reason": f"Draft {draft_id} does not exist or has expired. Prepare a new draft."}
         if entry["created_po"]:
             return {"status": "already_created", "purchase_order": entry["created_po"],
@@ -283,6 +300,182 @@ async def create(write_tools: Sequence[BaseTool], draft_id: str, user_confirmati
                 "summary": entry["draft"]}
 
 
+# --------------------------------------------------------------------------- change: draft
+
+ITEM_FIELDS = ("PurchaseOrder,PurchaseOrderItem,Material,Plant,OrderQuantity,PurchaseOrderQuantityUnit,NetPriceAmount,"
+               "NetPriceQuantity,DocumentCurrency,PurchasingDocumentDeletionCode,IsCompletelyDelivered,IsFinallyInvoiced")
+
+
+def _item_view(r: dict) -> dict:
+    qty, price, per = num(r.get("OrderQuantity")), num(r.get("NetPriceAmount")), num(r.get("NetPriceQuantity")) or 1.0
+    return {"item": r.get("PurchaseOrderItem"), "material": r.get("Material"), "plant": r.get("Plant"),
+            "quantity": _fmt_qty(qty), "unit": r.get("PurchaseOrderQuantityUnit"), "net_price": f"{price:.2f}",
+            "price_unit": _fmt_qty(per), "value": r2(qty * price / per)}
+
+
+def _blocked(r: dict) -> str | None:
+    if r.get("PurchasingDocumentDeletionCode"):
+        return f"item {r.get('PurchaseOrderItem')} is already deleted or blocked"
+    if r.get("IsCompletelyDelivered"):
+        return f"item {r.get('PurchaseOrderItem')} is completely delivered"
+    if r.get("IsFinallyInvoiced"):
+        return f"item {r.get('PurchaseOrderItem')} is finally invoiced"
+    return None
+
+
+async def _read_order(ds: DataSource, read_tools: Sequence[BaseTool], purchase_order: str) -> tuple[dict, list[dict]]:
+    header = _single(await _tool(read_tools, OP_PO_GET).ainvoke({
+        "purchaseorder": purchase_order,
+        "select": "PurchaseOrder,CompanyCode,Supplier,PurchasingOrganization,PurchasingGroup,DocumentCurrency,"
+                  "PurchasingProcessingStatus"}))
+    items = [r for r in await ds.fetch(OP_PO_ITEM, ITEM_FIELDS, f"PurchaseOrder eq {quote(purchase_order)}", 200)
+             if r.get("PurchaseOrder") == purchase_order]
+    return header, sorted(items, key=lambda r: r.get("PurchaseOrderItem", ""))
+
+
+async def propose_change(ds: DataSource, read_tools: Sequence[BaseTool], purchase_order: str, action: str,
+                         item: str | None = None, new_quantity: float | None = None,
+                         new_price: float | None = None) -> dict:
+    with tracer.start_as_current_span("purchasing.propose_change"):
+        if action not in CHANGE_ACTIONS:
+            return {"status": "needs_input", "missing": ["action"], "reason": f"action must be one of {', '.join(CHANGE_ACTIONS)}."}
+        try:
+            header, items = await _read_order(ds, read_tools, purchase_order)
+        except AnalyticsError as e:
+            logger.info("[M6.missed]: purchase order %s not readable: %s", purchase_order, e)
+            return {"status": "not_possible", "reason": f"Purchase order {purchase_order} was not found: {e}"}
+        if not header.get("PurchaseOrder"):
+            return {"status": "not_possible", "reason": f"Purchase order {purchase_order} was not found."}
+        active = [r for r in items if not r.get("PurchasingDocumentDeletionCode")]
+        if not active:
+            return {"status": "not_possible", "reason": f"Purchase order {purchase_order} has no open items left to change."}
+
+        if action == "delete_order":
+            blocked = [b for b in map(_blocked, active) if b]
+            if blocked:
+                return {"status": "not_possible", "reason": f"Purchase order {purchase_order} cannot be deleted: {'; '.join(blocked)}."}
+            targets, before, after = active, [_item_view(r) for r in active], []
+        else:
+            if item is None and len(active) == 1:
+                item = active[0].get("PurchaseOrderItem")
+            item = str(item).lstrip("0") if item is not None else None
+            match = [r for r in active if (r.get("PurchaseOrderItem") or "").lstrip("0") == item]
+            if not match:
+                return {"status": "needs_input", "missing": ["item"],
+                        "items": [_item_view(r) for r in active],
+                        "reason": f"Say which item of purchase order {purchase_order} to change."}
+            target = match[0]
+            if (why := _blocked(target)):
+                return {"status": "not_possible", "reason": f"Purchase order {purchase_order}: {why}, so it cannot be changed."}
+            before = [_item_view(target)]
+            targets = [target]
+            if action == "change_quantity":
+                if new_quantity is None or new_quantity <= 0:
+                    return {"status": "needs_input", "missing": ["new_quantity"], "reason": "Give the new quantity (greater than zero)."}
+                if abs(new_quantity - num(target.get("OrderQuantity"))) < 1e-9:
+                    return {"status": "no_change", "reason": f"Item {target.get('PurchaseOrderItem')} already has quantity {_fmt_qty(new_quantity)}."}
+                after = [_item_view({**target, "OrderQuantity": new_quantity})]
+            elif action == "change_price":
+                if new_price is None or new_price <= 0:
+                    return {"status": "needs_input", "missing": ["new_price"], "reason": "Give the new net price (greater than zero)."}
+                if abs(new_price - num(target.get("NetPriceAmount"))) < 0.005:
+                    return {"status": "no_change", "reason": f"Item {target.get('PurchaseOrderItem')} already has net price {new_price:.2f}."}
+                after = [_item_view({**target, "NetPriceAmount": new_price})]
+            else:
+                after = []
+
+        change = {"purchase_order": purchase_order, "action": action, "supplier": header.get("Supplier"),
+                  "currency": header.get("DocumentCurrency"),
+                  "items": [r.get("PurchaseOrderItem") for r in targets],
+                  "new_quantity": _fmt_qty(new_quantity) if action == "change_quantity" else None,
+                  "new_price": f"{new_price:.2f}" if action == "change_price" else None,
+                  # snapshot used to refuse the change if the item moved on before the user confirmed
+                  "snapshot": {r.get("PurchaseOrderItem"): (num(r.get("OrderQuantity")), num(r.get("NetPriceAmount"))) for r in targets}}
+        value_before = r2(sum(v["value"] for v in before))
+        value_after = r2(sum(v["value"] for v in after))
+        now = time.time()
+        _purge_drafts(now)
+        draft_id = "PO-CHANGE-" + uuid.uuid4().hex[:8].upper()
+        _DRAFTS[draft_id] = {"kind": "change", "change": change, "created_at": now, "created_po": None}
+        logger.info("[M6.achieved]: change draft %s prepared: %s on purchase order %s", draft_id, action, purchase_order)
+        return {
+            "status": "change_draft", "draft_id": draft_id, "purchase_order": purchase_order, "action": action,
+            "supplier": header.get("Supplier"), "currency": header.get("DocumentCurrency"),
+            "before": before, "after": after if action != "delete_order" else "whole purchase order deleted",
+            "value_before": value_before, "value_after": value_after, "value_change": r2(value_after - value_before),
+            "next_step": "Nothing has been written. Show before and after to the user and ask them to confirm. Call "
+                         "apply_purchase_order_change only after the user explicitly says yes, passing their exact words.",
+            "expires_in_minutes": DRAFT_TTL_SECONDS // 60,
+        }
+
+
+# --------------------------------------------------------------------------- change: apply
+
+def _write_ok(raw: Any) -> None:
+    """Raise if an update/delete tool result reports an HTTP error; 204 with an empty body is success."""
+    data = json.loads(raw) if isinstance(raw, str) and raw.strip().startswith("{") else raw
+    if isinstance(data, dict) and int(data.get("statusCode", 200) or 200) >= 400:
+        raise AnalyticsError(f"S/4HANA returned HTTP {data.get('statusCode')}: {str(data.get('body'))[:400]}")
+
+
+def _arg(tool: BaseTool, name: str, value: Any) -> Any:
+    """Send numbers as numbers or strings, whichever the tool declares (OData decimals are usually strings)."""
+    t = _declared_type((getattr(tool, "args", {}) or {}).get(name)) if (getattr(tool, "args", {}) or {}).get(name) else "string"
+    return float(value) if t in ("number", "integer") else str(value)
+
+
+async def apply_change(ds: DataSource, read_tools: Sequence[BaseTool], write_tools: Sequence[BaseTool],
+                       draft_id: str, user_confirmation: str) -> dict:
+    with tracer.start_as_current_span("purchasing.apply_change"):
+        _purge_drafts(time.time())
+        entry = _DRAFTS.get(draft_id)
+        if not entry or entry.get("kind") != "change":
+            return {"status": "rejected", "reason": f"Change draft {draft_id} does not exist or has expired. Prepare a new one."}
+        if entry["created_po"]:
+            return {"status": "already_applied", "purchase_order": entry["change"]["purchase_order"],
+                    "reason": "This change was already applied; nothing was written again."}
+        if not is_confirmation(user_confirmation):
+            logger.info("[M7.missed]: change draft %s not confirmed by the user", draft_id)
+            return {"status": "rejected",
+                    "reason": "The user has not clearly confirmed. Ask them to confirm the change before applying it."}
+        c = entry["change"]
+        po = c["purchase_order"]
+
+        # Refuse if the order moved on since the draft (another user, a goods receipt, an invoice).
+        _, items = await _read_order(ds, read_tools, po)
+        current = {r.get("PurchaseOrderItem"): r for r in items}
+        for it, (qty, price) in c["snapshot"].items():
+            r = current.get(it)
+            if not r or _blocked(r) or abs(num(r.get("OrderQuantity")) - qty) > 1e-9 or abs(num(r.get("NetPriceAmount")) - price) > 0.005:
+                logger.info("[M7.missed]: purchase order %s item %s changed since draft %s", po, it, draft_id)
+                return {"status": "rejected", "reason": f"Purchase order {po} item {it} changed since the draft was made. "
+                                                        "Prepare a new change draft."}
+        try:
+            if c["action"] == "delete_order":
+                _write_ok(await _tool(write_tools, OP_PO_DELETE).ainvoke({"purchaseorder": po, "if_match": "*"}))
+            elif c["action"] == "delete_item":
+                _write_ok(await _tool(write_tools, OP_PO_ITEM_DELETE).ainvoke(
+                    {"purchaseorder": po, "purchaseorderitem": c["items"][0], "if_match": "*"}))
+            else:
+                tool = _tool(write_tools, OP_PO_ITEM_UPDATE)
+                args = {"purchaseorder": po, "purchaseorderitem": c["items"][0], "if_match": "*"}
+                if c["action"] == "change_quantity":
+                    args["orderquantity"] = _arg(tool, "orderquantity", c["new_quantity"])
+                else:
+                    args["netpriceamount"] = _arg(tool, "netpriceamount", c["new_price"])
+                _write_ok(await tool.ainvoke(args))
+        except Exception as e:  # MCP adapter raises ToolException on HTTP errors
+            logger.info("[M7.missed]: S/4HANA rejected change %s: %s", draft_id, e)
+            return {"status": "failed", "error": str(e)}
+
+        entry["created_po"] = po
+        _, after_items = await _read_order(ds, read_tools, po)
+        logger.info("[M7.achieved]: %s applied to purchase order %s from draft %s", c["action"], po, draft_id)
+        return {"status": "applied", "purchase_order": po, "action": c["action"], "draft_id": draft_id,
+                "items_now": [{**_item_view(r), "deletion_code": r.get("PurchasingDocumentDeletionCode") or ""}
+                              for r in after_items]}
+
+
 # --------------------------------------------------------------------------- tool factory
 
 class _ProposeIn(BaseModel):
@@ -297,6 +490,19 @@ class _ProposeIn(BaseModel):
 class _CreateIn(BaseModel):
     draft_id: str = Field(description="The draft_id returned by propose_purchase_order")
     user_confirmation: str = Field(description="The user's own words confirming this draft, quoted exactly")
+
+
+class _ChangeIn(BaseModel):
+    purchase_order: str = Field(description="Purchase order number, e.g. 4500000062")
+    action: str = Field(description="One of: change_quantity, change_price, delete_item, delete_order")
+    item: str | None = Field(default=None, description="Item number, e.g. 10; may be omitted if the order has one item")
+    new_quantity: float | None = Field(default=None, description="New order quantity, for change_quantity")
+    new_price: float | None = Field(default=None, description="New net price per price unit, for change_price")
+
+
+class _ApplyIn(BaseModel):
+    draft_id: str = Field(description="The draft_id returned by propose_purchase_order_change")
+    user_confirmation: str = Field(description="The user's own words confirming this change, quoted exactly")
 
 
 def get_purchasing_tools(read_tools: Sequence[BaseTool], write_tools: Sequence[BaseTool]) -> list[StructuredTool]:
@@ -315,6 +521,19 @@ def get_purchasing_tools(read_tools: Sequence[BaseTool], write_tools: Sequence[B
         except AnalyticsError as e:
             return json.dumps({"status": "error", "error": str(e)})
 
+    async def _propose_change(**kw: Any) -> str:
+        try:
+            return json.dumps(await propose_change(ds, read_tools, **kw), ensure_ascii=False, default=str)
+        except AnalyticsError as e:
+            logger.info("[M6.missed]: %s", e)
+            return json.dumps({"status": "error", "error": str(e)})
+
+    async def _apply_change(**kw: Any) -> str:
+        try:
+            return json.dumps(await apply_change(ds, read_tools, write_tools, **kw), ensure_ascii=False, default=str)
+        except AnalyticsError as e:
+            return json.dumps({"status": "error", "error": str(e)})
+
     return [
         StructuredTool(
             name="propose_purchase_order",
@@ -328,4 +547,15 @@ def get_purchasing_tools(read_tools: Sequence[BaseTool], write_tools: Sequence[B
             description="Create the purchase order of a draft in S/4HANA. ONLY call this after showing the draft and "
                         "the user explicitly confirmed it in their latest message; pass their exact words.",
             args_schema=_CreateIn, coroutine=_create, handle_tool_error=True),
+        StructuredTool(
+            name="propose_purchase_order_change",
+            description="Prepare (but do not apply) a change to an existing purchase order: change_quantity or "
+                        "change_price of one item, delete_item, or delete_order. Reads the order live, refuses items "
+                        "that are delivered, invoiced or already deleted, and returns before/after with a draft_id.",
+            args_schema=_ChangeIn, coroutine=_propose_change, handle_tool_error=True),
+        StructuredTool(
+            name="apply_purchase_order_change",
+            description="Apply a purchase order change draft in S/4HANA. ONLY call this after showing before/after "
+                        "and the user explicitly confirmed it in their latest message; pass their exact words.",
+            args_schema=_ApplyIn, coroutine=_apply_change, handle_tool_error=True),
     ]

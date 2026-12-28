@@ -581,11 +581,15 @@
                     "OrderQuantity": "10",
                     "PurchaseOrderQuantityUnit": "AU",
                     "NetPriceAmount": "95.00",
+                    "NetPriceQuantity": "1",
                     "DocumentCurrency": "EUR",
-                    "IsCompletelyDelivered": false
+                    "PurchasingDocumentDeletionCode": "",
+                    "IsCompletelyDelivered": false,
+                    "IsFinallyInvoiced": false
                   },
                   {
                     "PurchaseOrder": "4500000011",
+                    "PurchaseOrderItem": "10",
                     "Material": "FG011",
                     "Plant": "1010",
                     "OrderQuantity": "40",
@@ -830,6 +834,85 @@
             },
             "statusCode": 200
           }
+        },
+        "delete_a_purchaseorder_for_api_purchaseorder_process_srv": {
+          "description": "Delete an entity from A_PurchaseOrder EntitySet in the api_purchaseorder_process_srv service.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "PurchaseOrder": {
+                "type": "string",
+                "description": "OData $PurchaseOrder query option"
+              },
+              "if_match": {
+                "type": "string",
+                "description": "OData $if_match query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": "",
+            "statusCode": 204
+          }
+        },
+        "update_a_purchaseorderitem_for_api_purchaseorder_process_srv": {
+          "description": "Update an entity in A_PurchaseOrderItem EntitySet in the api_purchaseorder_process_srv service. Provide the key properties to identify the entity and the properties to update in the request body. If the structure of the entity is not known, call get_metadata_api_purchaseorder_process_srv tool first to get the metadata.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "PurchaseOrder": {
+                "type": "string",
+                "description": "OData $PurchaseOrder query option"
+              },
+              "PurchaseOrderItem": {
+                "type": "string",
+                "description": "OData $PurchaseOrderItem query option"
+              },
+              "OrderQuantity": {
+                "type": "string",
+                "description": "OData $OrderQuantity query option"
+              },
+              "NetPriceAmount": {
+                "type": "string",
+                "description": "OData $NetPriceAmount query option"
+              },
+              "if_match": {
+                "type": "string",
+                "description": "OData $if_match query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": "",
+            "statusCode": 204
+          }
+        },
+        "delete_a_purchaseorderitem_for_api_purchaseorder_process_srv": {
+          "description": "Delete an entity from A_PurchaseOrderItem EntitySet in the api_purchaseorder_process_srv service.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "PurchaseOrder": {
+                "type": "string",
+                "description": "OData $PurchaseOrder query option"
+              },
+              "PurchaseOrderItem": {
+                "type": "string",
+                "description": "OData $PurchaseOrderItem query option"
+              },
+              "if_match": {
+                "type": "string",
+                "description": "OData $if_match query option"
+              }
+            },
+            "required": []
+          },
+          "mock_response": {
+            "body": "",
+            "statusCode": 204
+          }
         }
       }
     },
@@ -957,10 +1040,10 @@
     "mock_mode": true,
     "deterministic": true,
     "total_servers": 4,
-    "total_tools": 19,
+    "total_tools": 22,
     "generated_from": [
       "translation.json"
     ],
-    "generation_date": "2026-12-22"
+    "generation_date": "2026-12-28"
   }
 }
