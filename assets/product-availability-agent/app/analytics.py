@@ -231,14 +231,30 @@ SERVICE_PRODUCT_TYPES = {"SERV", "DIEN"}
 SERVICE_STATUS = "service: no stock needed"
 
 
+# Colour markers per coverage status, shown to the user.
+STATUS_ICON = {"critical: no stock or supply": "🔴", "shortage risk": "🔴", "covered only with incoming supply": "🟠",
+               "covered from stock": "🟢", "no open demand": "⚪", "no stock, no open demand": "⚪", SERVICE_STATUS: "🛠️"}
+BAR_WIDTH = 10
+
+
+def bar(pct: float | None, width: int = BAR_WIDTH) -> str:
+    """Text bar for a percentage, e.g. 70 -> '███████░░░ 70%'. Over 100% shows a full bar with the real figure."""
+    if pct is None:
+        return ""
+    pct = max(pct, 0.0)
+    filled = round(min(pct, 100.0) / 100 * width)
+    return "█" * filled + "░" * (width - filled) + f" {pct:.0f}%"
+
+
 def coverage_status(available: float, open_demand: float, incoming: float,
                     product_type: str | None = None) -> dict:
     """Classify how well stock plus incoming supply covers open demand."""
     if product_type in SERVICE_PRODUCT_TYPES:
-        return {"status": SERVICE_STATUS, "coverage_ratio": None, "gap": 0.0}
+        return {"status": SERVICE_STATUS, "icon": STATUS_ICON[SERVICE_STATUS], "coverage_ratio": None,
+                "coverage_bar": "", "gap": 0.0}
     if open_demand <= 0:
         status = "no open demand" if available > 0 else "no stock, no open demand"
-        return {"status": status, "coverage_ratio": None, "gap": 0.0}
+        return {"status": status, "icon": STATUS_ICON[status], "coverage_ratio": None, "coverage_bar": "", "gap": 0.0}
     supply = available + incoming
     ratio = supply / open_demand
     if available >= open_demand:
@@ -249,7 +265,8 @@ def coverage_status(available: float, open_demand: float, incoming: float,
         status = "shortage risk"
     else:
         status = "critical: no stock or supply"
-    return {"status": status, "coverage_ratio": r2(ratio), "gap": r2(max(open_demand - supply, 0.0))}
+    return {"status": status, "icon": STATUS_ICON[status], "coverage_ratio": r2(ratio),
+            "coverage_bar": bar(ratio * 100), "gap": r2(max(open_demand - supply, 0.0))}
 
 
 def rank_products(rows: list[dict], metric: str, currency: str | None, open_only: bool,
@@ -285,7 +302,7 @@ def rank_products(rows: list[dict], metric: str, currency: str | None, open_only
             "rank": i, "material": a["material"], "value": r2(a["value"]),
             **({"currency": a["currency"]} if "currency" in a else {}),
             **({"unit": a["unit"]} if "unit" in a else {}),
-            "share_pct": r2(share), "order_lines": a["order_lines"], "orders": len(a["orders"]),
+            "share_pct": r2(share), "share_bar": bar(share), "order_lines": a["order_lines"], "orders": len(a["orders"]),
         })
     return out, {k: r2(v) for k, v in totals.items()}
 
@@ -453,6 +470,8 @@ async def inventory_value(ds: DataSource, plant: str | None = None) -> dict:
                           "quantity": r2(qty), "unit": r.get("MaterialBaseUnit"),
                           "standard_price": num(price["StandardPrice"]), "value": r2(value), "currency": price["Currency"]})
         lines.sort(key=lambda x: -x["value"])
+        for x in lines:
+            x["share_bar"] = bar(x["value"] / totals[x["currency"]] * 100 if totals[x["currency"]] else 0.0)
         logger.info("[M2.achieved]: inventory value computed for %d stock line(s)", len(lines))
         return {"plant_filter": plant, "total_value_by_currency": {k: r2(v) for k, v in totals.items()},
                 "top_lines": lines[:15], "stock_records": len(stock),

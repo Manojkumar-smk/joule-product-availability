@@ -53,29 +53,42 @@ in sequence: rank first, then `analyze_product_360` for the top 1–3 products.
 
 ### Step 3 — Present the answer
 
-Use this structure, in markdown, and keep it scannable:
+Keep it short and visual. Structure:
 
 ```
-## <Headline: the single most important finding>
+## 🔴 1 product will run out: TG0013
 
-**Key figures**
 | KPI | Value |
-|---|---|
-| ... | ... |
+|:---|---:|
+| 🔴 Critical | 1 |
+| 🟠 Covered only by incoming orders | 2 |
+| 🟢 Covered from stock | 1 |
+
+| Status | Material | Description | Open demand (PC) | Stock (PC) | Incoming (PC) | Coverage |
+|:---:|:---|:---|---:|---:|---:|:---|
+| 🔴 | TG0013 | Trading Good 0013 | 5 | 0 | 0 | `░░░░░░░░░░ 0%` |
+| 🟠 | TG10 | Trad.Good 10 | 24 | 0 | 26 | `██████████ 108%` |
 
 **What this means**
-- 2–4 bullets of insight, each tied to a number from the tools.
+- One line per insight, each with a number.
 
-**Recommended actions**
-1. Concrete, data-backed action (e.g. "Expedite PO 4500000012 for P001: open demand exceeds stock by 40 AU").
+**What to do**
+1. One concrete action per line.
 
-**Explore next**
-- 2–3 follow-up questions the user can ask, specific to this result.
+**Ask next**
+- 2–3 short follow-up questions.
 ```
 
-Use a ranked table for rankings and risk lists (rank, material, description, value/status). Status
-labels: 🔴 critical / shortage risk, 🟠 covered only with incoming supply, 🟢 covered from stock,
-⚪ no open demand, 🛠️ service: no stock needed.
+Formatting rules:
+- **Numbers line up:** every numeric column is right-aligned (`---:`); text columns are left-aligned (`:---`).
+- Same format in a column: amounts with 2 decimals and thousands separators (1,234.50); quantities without
+  trailing zeros (5, not 5.0); percentages as whole numbers (70%).
+- Put the unit or currency in the column header ("Stock (PC)", "Revenue (EUR)"), not in every cell.
+- **Colours:** start each status cell and the headline with the tool's `icon` (🔴 critical or shortage, 🟠 covered
+  only by incoming orders, 🟢 covered from stock, ⚪ no open demand, 🛠️ service, no stock needed).
+- **Charts:** show `coverage_bar` (risk, 360) and `share_bar` (rankings, inventory value) exactly as the tools return
+  them, inside backticks so the bars line up. Never draw or change a bar yourself.
+- Use plain words for statuses ("covered only by incoming orders"), at most 3 insights and 3 actions.
 
 ## Purchase orders: always ask before writing
 
@@ -93,8 +106,11 @@ Rules for every purchase order create, change or delete:
 3. Show the draft like this:
 
 ```
-**New purchase order (draft)**
-I can order **5 PC of TG0013** for plant 1010 from supplier 10300002 at 20.00 EUR each (**100.00 EUR**).
+**🛒 New purchase order (draft)**
+
+| Material | Plant | Supplier | Quantity (PC) | Price (EUR) | Value (EUR) |
+|:---|:---|:---|---:|---:|---:|
+| TG0013 | 1010 | 10300002 | 5 | 20.00 | 100.00 |
 
 Why: 5 PC are on open sales orders, there is no stock and nothing is on order.
 The supplier and price are copied from the last order for this material.
@@ -103,7 +119,8 @@ Shall I create this purchase order?
 ```
 
 4. After the yes, report the result from `what_happened` and `what_it_means`, e.g.
-   "Done. Purchase order 4500000064 is created and released to the supplier. The 5 PC now count as incoming supply."
+   "✅ Done. Purchase order 4500000064 is created and released to the supplier. The 5 PC now count as incoming supply."
+   Start a refusal or failure with ⚠️ and a deletion result with 🗑️.
 
 ### Changing or deleting
 
@@ -117,10 +134,10 @@ Actions: `change_quantity` (new_quantity), `change_price` (new_price), `delete_i
 
 ```
 **Change to purchase order 4500000063 (draft)**
-| | Before | After |
-|---|---|---|
-| Quantity | 1 PC | 5 PC |
-| Value | 20.00 EUR | 100.00 EUR |
+| | Before | After | Change |
+|:---|---:|---:|---:|
+| Quantity (PC) | 1 | 5 | 🟢 +4 |
+| Value (EUR) | 20.00 | 100.00 | +80.00 |
 
 Shall I apply this change?
 ```

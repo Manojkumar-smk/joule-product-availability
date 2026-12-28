@@ -123,3 +123,23 @@ def test_coverage_status_service_product():
     assert result["status"] == SERVICE_STATUS
     assert result["gap"] == 0.0
     assert coverage_status(0, 10, 0, "FERT")["status"] == "critical: no stock or supply"
+
+
+@pytest.mark.parametrize("pct,expected", [
+    (0, "░░░░░░░░░░ 0%"), (70, "███████░░░ 70%"), (100, "██████████ 100%"),
+    (170, "██████████ 170%"), (None, ""), (-5, "░░░░░░░░░░ 0%"),
+])
+def test_bar(pct, expected):
+    from analytics import bar
+
+    assert bar(pct) == expected
+
+
+def test_coverage_carries_icon_and_bar():
+    from analytics import coverage_status
+
+    r = coverage_status(0, 10, 7)
+    assert r["icon"] == "🔴" and r["coverage_bar"] == "███████░░░ 70%"
+    assert coverage_status(10, 10, 0)["icon"] == "🟢"
+    assert coverage_status(0, 10, 10)["icon"] == "🟠"
+    assert coverage_status(0, 0, 0)["coverage_bar"] == ""
